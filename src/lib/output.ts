@@ -1,4 +1,4 @@
-import chalk from "chalk";
+import { styleText } from "node:util";
 
 export type JsonResult = {
   ok: boolean;
@@ -74,7 +74,7 @@ export function printInfo(message: string): void {
 }
 
 export function printError(message: string): void {
-  process.stderr.write(`${chalk.red(message)}\n`);
+  process.stderr.write(`${styleText("red", message, { stream: process.stderr })}\n`);
 }
 
 export function printList(label: string, items: string[], indent = "- "): void {
