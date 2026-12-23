@@ -72,10 +72,12 @@ Use `--json` for structured output. Start with `skillbox list --json` or `skillb
 ```bash
 git clone https://github.com/christiananagnostou/skillbox
 cd skillbox
-npm install
-npm run build
-npm link
+npm ci
+npm run dev --silent -- --help
+npm test
 ```
+
+Use Node.js 26 LTS for development (`nvm use` if installed). CI also tests Node.js 22 and 24. `npm run dev --silent -- <args>` builds and runs the local CLI. Use `npm link` only if you want the global `skillbox` command to point to this checkout.
 
 ## License
 
