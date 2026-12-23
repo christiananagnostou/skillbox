@@ -11,6 +11,13 @@ export function isUserInstall(install: SkillInstall): install is SkillInstall & 
   return install.scope === "user";
 }
 
+export function isSharedPath(target: string): boolean {
+  return (
+    path.basename(path.dirname(target)) === "skills" &&
+    path.basename(path.dirname(path.dirname(target))) === ".agents"
+  );
+}
+
 export function formatInstallTarget(install: SkillInstall): string {
   // Previous releases attributed the shared skills/ folder to Claude.
   if (
@@ -20,7 +27,12 @@ export function formatInstallTarget(install: SkillInstall): string {
   ) {
     return "skills/ [legacy]";
   }
-  return install.mode === "external" ? `${install.agent} [external]` : install.agent;
+  const agents = [install.agent, ...(install.alsoFor ?? [])].join(",");
+  return (
+    agents +
+    (isSharedPath(install.path) ? " [shared]" : "") +
+    (install.mode === "external" ? " [external]" : "")
+  );
 }
 
 export function collectProjectSkills(skills: IndexedSkill[]): Map<string, string[]> {

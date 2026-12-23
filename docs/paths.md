@@ -1,91 +1,22 @@
-# Skill Paths (User + Project)
+# Where Skillbox installs agent skills
 
-This document lists the skill directories used by each supported agent. These defaults are used for both discovery and install targets unless overridden by config.
+Each destination below contains `<name>/SKILL.md` plus any supporting files. Skillbox keeps the source copy in `~/.config/skillbox/skills/<name>/`. These are Skillbox’s default destinations. Agents can also scan other directories.
 
-## OpenCode
+| Agent                                                 | CLI name      | User directory                  | Project directory   |
+| ----------------------------------------------------- | ------------- | ------------------------------- | ------------------- |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `claude`      | `~/.claude/skills/`             | `.claude/skills/`   |
+| [Codex](https://developers.openai.com/codex/skills/)  | `codex`       | `~/.agents/skills/`             | `.agents/skills/`   |
+| [Cursor](https://cursor.com/docs/context/skills)      | `cursor`      | `~/.cursor/skills/`             | `.cursor/skills/`   |
+| [OpenCode](https://opencode.ai/docs/skills/)          | `opencode`    | `~/.config/opencode/skills/`    | `.opencode/skills/` |
+| [Amp](https://ampcode.com/news/agent-skills)          | `amp`         | `~/.config/agents/skills/`      | `.agents/skills/`   |
+| [Antigravity](https://antigravity.google/docs/skills) | `antigravity` | `~/.gemini/antigravity/skills/` | `.agent/skills/`    |
 
-Source: https://opencode.ai/docs/skills/
+## Can other agents read a skill?
 
-Project scope:
+Yes. `--agents` selects where Skillbox writes files. Agents decide which directories they read. For example, [OpenCode](https://opencode.ai/docs/skills/) also discovers skills in Claude and shared agent directories. A Codex install can be visible to other agents through `.agents/skills/`. A project install for both Codex and Amp uses one path. The preview marks this directory as shared. In JSON, `alsoFor` lists additional selected agents sharing the same managed path.
 
-- .opencode/skills/<name>/SKILL.md
+## Upgrading Codex installs
 
-User scope:
+New Codex installs use `.agents/skills/` starting in v1.0. Skillbox continues to recognize the [older Codex location](https://github.com/openai/codex/issues/14337) under `.codex/skills/`. Recorded paths keep working for managed operations. Upgrading the CLI does not move your files or add a second link.
 
-- ~/.config/opencode/skills/<name>/SKILL.md
-
-Discovery:
-
-- Walks upward from CWD to repo root, scanning .opencode/skills.
-
-## Claude Code
-
-Source: https://code.claude.com/docs/en/skills
-
-Project scope:
-
-- .claude/skills/<name>/SKILL.md
-
-User scope:
-
-- ~/.claude/skills/<name>/SKILL.md
-
-Discovery:
-
-- Supports nested .claude/skills directories in monorepos.
-
-## Cursor
-
-Source: https://cursor.com/docs/context/skills
-
-Project scope:
-
-- .cursor/skills/<name>/SKILL.md
-
-User scope:
-
-- ~/.cursor/skills/<name>/SKILL.md
-
-## Codex (OpenAI)
-
-Source: https://developers.openai.com/codex/skills/
-
-Project scope:
-
-- $CWD/.codex/skills/<name>/SKILL.md
-- $CWD/../.codex/skills/<name>/SKILL.md
-- $REPO_ROOT/.codex/skills/<name>/SKILL.md (install target)
-
-User scope:
-
-- ~/.codex/skills/<name>/SKILL.md
-
-## Amp
-
-Source: https://ampcode.com/news/agent-skills
-
-Project scope:
-
-- .agents/skills/<name>/SKILL.md
-
-User scope:
-
-- ~/.config/agents/skills/<name>/SKILL.md
-
-## Antigravity
-
-Source: internal spec provided by user
-
-Project scope:
-
-- .agent/skills/<name>/SKILL.md
-
-User scope:
-
-- ~/.gemini/antigravity/skills/<name>/SKILL.md
-
-## Notes
-
-- All agents expect a folder per skill containing SKILL.md.
-- Skillbox links or copies from the canonical store into each selected agent’s own directory.
-- Skillbox supports per-project overrides for agent path mappings.
+Run `skillbox show <name>` to inspect the current target. For a specific project, use [agent path overrides](scope.md#project-paths) before installing. Preview the result with `skillbox add owner/repo --skill <name> --agents codex --dry-run`.

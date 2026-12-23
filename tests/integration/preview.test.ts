@@ -184,7 +184,7 @@ describe("file previews", () => {
     const read = (base: string, agent: string) =>
       fs.readFile(path.join(base, agent, "skills/tool/scripts/tool"), "utf8");
     expect(await read(testEnv.testRoot, ".claude")).toBe("second");
-    expect(await read(testEnv.projectDir, ".codex")).toBe("second");
+    expect(await read(testEnv.projectDir, ".agents")).toBe("second");
     expect(await read(testEnv.testRoot, ".cursor")).toBe("first");
     const sync = await runCliSuccess(["update", "tool", "--dry-run", "--json"], filesChanged);
     expect(sync.json).toMatchObject({

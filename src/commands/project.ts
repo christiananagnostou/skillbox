@@ -15,14 +15,13 @@ import { checkInstalls, syncInstalls } from "../lib/sync.js";
 
 async function discoverProjectSkills(projectRoot: string): Promise<string[]> {
   const registry = await loadProjects();
-  const paths = buildProjectAgentPaths(
-    projectRoot,
-    registry.projects.find((project) => project.root === projectRoot)
-  );
+  const project = registry.projects.find((entry) => entry.root === projectRoot);
+  const paths = buildProjectAgentPaths(projectRoot, project);
   const roots = new Map<string, string>([[path.join(projectRoot, "skills"), "project"]]);
   for (const agent of allAgents) {
     for (const root of paths[agent].project) roots.set(root, agent);
   }
+  if (!project?.agentPaths?.codex) roots.set(path.join(projectRoot, ".codex", "skills"), "codex");
   const discovered = await discoverSkills([...roots.keys()]);
 
   if (discovered.length === 0) {

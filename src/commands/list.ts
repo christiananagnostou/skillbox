@@ -93,7 +93,10 @@ function selectSkills(skills: SkillEntry[], userOnly: boolean, agents?: string[]
   return skills.flatMap((skill) => {
     const installs = skill.installs?.filter(
       (install) =>
-        (!userOnly || isUserInstall(install)) && (!agents || agents.includes(install.agent))
+        (!userOnly || isUserInstall(install)) &&
+        (!agents ||
+          agents.includes(install.agent) ||
+          install.alsoFor?.some((agent) => agents.includes(agent)))
     );
     if (!installs?.length && (agents || skill.installs?.length)) return [];
     return [{ ...skill, installs }];

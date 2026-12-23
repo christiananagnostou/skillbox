@@ -104,7 +104,7 @@ Main skill.`;
       await runCliSuccess(["add", "demo/bundle", "--agents", "codex"], { cwd: testEnv.projectDir });
       const { stdout } = await runCliSuccess(["list"]);
       expect(stdout).toMatch(/named-skill +claude +demo\/bundle/);
-      expect(stdout).toMatch(/named-skill +codex +demo\/bundle/);
+      expect(stdout).toMatch(/named-skill +codex \[shared\] +demo\/bundle/);
       const filtered = await runCliSuccess(["list", "--agents", "codex"]);
       expect(filtered.stdout).toContain("named-skill");
       expect(filtered.stdout).not.toContain("claude");

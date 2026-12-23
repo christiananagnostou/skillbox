@@ -2,9 +2,9 @@
 import { createHash } from "node:crypto";
 
 const responses = new Map();
-function repository(repo, files) {
+function repository(repo, files, branch = "main") {
   const tree = [];
-  responses.set(`https://api.github.com/repos/${repo}`, JSON.stringify({ default_branch: "main" }));
+  responses.set(`https://api.github.com/repos/${repo}`, JSON.stringify({ default_branch: branch }));
   const revision = (
     process.env.SKILLBOX_TEST_REVISION
       ? "b"
@@ -14,7 +14,7 @@ function repository(repo, files) {
           ? "d"
           : "a"
   ).repeat(40);
-  for (const ref of [process.env.SKILLBOX_TEST_BRANCH_MOVED ? "new" : "main", revision])
+  for (const ref of [process.env.SKILLBOX_TEST_BRANCH_MOVED ? "new" : branch, revision])
     responses.set(
       `https://api.github.com/repos/${repo}/commits/${ref}`,
       JSON.stringify({ sha: revision })
@@ -48,6 +48,7 @@ repository("vercel-labs/agent-skills", {
   "skills/web-design-guidelines/SKILL.md": skill("web-design-guidelines"),
   "skills/react-best-practices/SKILL.md": skill("react-best-practices"),
 });
+repository("demo/shared", { ".agents/skills/shared/SKILL.md": skill("shared") }, "trunk");
 repository("demo/bundle", {
   "SKILL.md": skill('"named-skill"').replaceAll("\n", "\r\n"),
   "references/example.txt": "Example",
@@ -80,6 +81,11 @@ repository("demo/partial", {
 });
 
 globalThis.fetch = async (url) => {
+  if (process.env.SKILLBOX_TEST_LIMIT)
+    return new Response(null, {
+      status: 403,
+      headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1893456000" },
+    });
   if (process.env.SKILLBOX_TEST_OFFLINE) throw new Error("Unexpected network request");
   const value = responses.get(String(url));
   if (

@@ -1,6 +1,7 @@
 import type { Command } from "commander";
 
 import { handleCommandError } from "../lib/command.js";
+import { formatInstallTarget } from "../lib/installs.js";
 import { loadIndex, saveIndex, sortIndex } from "../lib/index.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
 import { checkPrevious, discardPrevious, restorePrevious } from "../lib/rollback.js";
@@ -56,7 +57,7 @@ export function registerRollback(program: Command): void {
         printInfo(
           `${dryRun ? "Would restore" : "Restored"} ${name} to ${previous.revision ?? previous.updatedAt}${skill.disabled ? " [disabled]" : ""}`
         );
-        for (const target of targets) printInfo(`  ${target.agent}  ${target.path}`);
+        for (const target of targets) printInfo(`  ${formatInstallTarget(target)}  ${target.path}`);
         if (dryRun) printInfo("No changes made.");
       } catch (error) {
         handleCommandError(options, "rollback", error);

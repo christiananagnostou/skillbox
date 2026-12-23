@@ -7,9 +7,12 @@ npm ci --ignore-scripts
 npm run lint:ci
 npm run format:check
 npm run test:ci
+npm run test:package
 ```
 
 The test script builds the CLI and writes a JUnit report. Use `npm test` for a shorter report. The integration suite runs in temporary homes with GitHub and direct URL responses supplied by [mock-fetch.mjs](../tests/helpers/mock-fetch.mjs).
+
+The package check installs the npm tarball in a temporary directory and runs commands against fixtures in an isolated home. CI runs this lifecycle on Linux, macOS, and Windows. The full integration suite runs on Linux with Node 22, 24, and the current LTS release.
 
 ## Manual smoke test
 
@@ -36,19 +39,19 @@ Run the whole block in a POSIX shell. It uses the compiled CLI and a temporary h
   cp .config/skillbox/index.json before.json
   "$cli" update tool --diff
   cmp before.json .config/skillbox/index.json
-  test -f .codex/skills/tool/references/old.txt
+  test -f .agents/skills/tool/references/old.txt
   "$cli" update tool --json
-  test -f .codex/skills/tool/assets/new.bin
-  test ! -e .codex/skills/tool/references/old.txt
+  test -f .agents/skills/tool/assets/new.bin
+  test ! -e .agents/skills/tool/references/old.txt
   "$cli" update --all --dry-run
   "$cli" rollback tool --dry-run
   SKILLBOX_TEST_OFFLINE=1 "$cli" rollback tool
-  test -f .codex/skills/tool/references/old.txt
-  test ! -e .codex/skills/tool/assets/new.bin
+  test -f .agents/skills/tool/references/old.txt
+  test ! -e .agents/skills/tool/assets/new.bin
   "$cli" disable tool
-  test ! -e .codex/skills/tool
+  test ! -e .agents/skills/tool
   "$cli" enable tool
-  test -f .codex/skills/tool/SKILL.md
+  test -f .agents/skills/tool/SKILL.md
   "$cli" remove tool
   "$cli" list
 )

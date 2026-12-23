@@ -26,14 +26,34 @@ export async function resolveInstalls(
   const project = await ensureProjectRegistered(projectRoot, scope, options.dryRun);
   const paths = buildProjectAgentPaths(projectRoot, project);
   const targets = new Map<string, SkillInstall>();
+  const legacyCodex = path.join(
+    scope === "user" ? os.homedir() : projectRoot,
+    ".codex",
+    "skills",
+    name
+  );
   for (const agent of agentList) {
     for (const base of paths[agent][scope]) {
-      const target = path.join(base, name);
-      const prior = existing?.installs?.find((install) => install.path === target);
+      // Keep an existing Codex install on its recorded path until explicitly removed.
+      const reuseLegacy =
+        agent === "codex" &&
+        (scope === "user" || !project?.agentPaths?.codex) &&
+        existing?.installs?.some(
+          (i) => i.agent === "codex" && i.scope === scope && i.path === legacyCodex
+        );
+      const target = reuseLegacy ? legacyCodex : path.join(base, name);
+      const prior =
+        targets.get(target) ?? existing?.installs?.find((install) => install.path === target);
       if (prior?.mode === "external") throw new Error(`Externally managed skill: ${target}`);
+      const agents = new Set([
+        ...(prior && prior.scope === scope ? [prior.agent, ...(prior.alsoFor ?? [])] : []),
+        agent,
+      ]);
+      const [primary, ...alsoFor] = agents;
       targets.set(target, {
         ...prior,
-        agent,
+        agent: primary,
+        alsoFor: alsoFor.length ? alsoFor : undefined,
         scope,
         path: target,
         projectRoot: scope === "project" ? projectRoot : undefined,
@@ -76,7 +96,11 @@ export async function checkInstalls(
     if (scope === "project" && !project && !previewNewProject)
       throw new Error(`Project not registered: ${root}`);
     const paths = buildProjectAgentPaths(root, project);
-    const validPath = paths[agent][scope].some((base) => path.join(base, name) === target);
+    const validPath =
+      paths[agent][scope].some((base) => path.join(base, name) === target) ||
+      (agent === "codex" &&
+        (scope === "user" || !project?.agentPaths?.codex) &&
+        path.join(root, ".codex", "skills", name) === target);
     // Old releases also recorded Claude links for these agents. Never recreate them.
     const legacyAlias =
       !validPath &&

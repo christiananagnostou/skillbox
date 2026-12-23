@@ -204,7 +204,7 @@ describe("install ownership", () => {
   });
 
   it("does not install through a symlinked parent directory", async () => {
-    await fs.symlink(testEnv.projectDir, path.join(testEnv.testRoot, ".codex"));
+    await fs.symlink(testEnv.projectDir, path.join(testEnv.testRoot, ".agents"));
     await runCliFailure([...add, "--agents", "codex"]);
     expect(await fs.readdir(testEnv.projectDir)).toEqual([]);
   });
