@@ -2,6 +2,12 @@
 
 Run `skillbox --help` for the command list and `skillbox <command> --help` for options. Use `--json` in scripts and check [the result](#json-output) before continuing.
 
+## Upgrading to 1.0
+
+Install `skillbox@1` with npm. Existing indexes, sources, install modes and recorded paths stay readable. New Codex installs use [the shared agent skills directory](paths.md#upgrading-codex-installs). GitHub shorthand for a new install resolves the repository’s default branch. Existing skills continue tracking their recorded ref.
+
+The documented commands, flags, JSON field names and types, and success and failure exit behavior are the v1 interface. New optional fields and commands may be added in minor versions. Human-readable layout, error wording, internal storage, and the hidden deprecated `meta set` compatibility command are outside that interface. Use the CLI for automation.
+
 ## Upgrading from 0.3.x
 
 - For a repository with multiple skills, select one or more with `--skill`, or explicitly use `--all`. A single discovered skill still installs without a selector.
@@ -25,7 +31,7 @@ Use `add --dry-run` to inspect the source and install targets without writing co
 
 Pass the full SHA in `--revision <sha>` to a GitHub add or a single-skill update to use that commit once. The original branch stays configured for later checks. A pinned commit URL cannot be redirected with this option. Direct URLs fetch Markdown again when applied and cannot be pinned by Skillbox.
 
-Remote installs, repository listings, checks, and updates contact the source. For GitHub API and raw file requests, Skillbox can authenticate using `GITHUB_TOKEN`, `GH_TOKEN`, or the GitHub CLI. Source locations are saved locally, so keep credentials out of URLs.
+Remote installs, repository listings, checks, and updates contact the source. For GitHub API and raw file requests, Skillbox can authenticate using `GITHUB_TOKEN`, `GH_TOKEN`, or the GitHub CLI. Source locations are saved locally, so keep credentials out of URLs. If you reach GitHub’s API limit, wait until the reset time shown in the error. For anonymous requests, signing in with `gh auth login` also lets Skillbox use the authenticated quota.
 
 ## Commands
 
@@ -207,5 +213,16 @@ Pass `--json` after the command to write a single JSON object to stdout. Success
 ```json
 { "ok": false, "command": "show", "error": { "message": "Skill not found: demo" } }
 ```
+
+The `command` field is the command name, including the subcommand when present (for example, `project inspect`). `--help --json` and `--version --json` return `help` and `version` respectively with matching fields in `data`. Consumers should tolerate additional fields and check optional fields before use.
+
+| Task                    | Command                                 | Result under `data`                                                             |
+| ----------------------- | --------------------------------------- | ------------------------------------------------------------------------------- |
+| Find names              | `add owner/repo --list`                 | `skills` is an array of names                                                   |
+| Inspect a new install   | `add owner/repo --skill NAME --dry-run` | `plans` contains sources, files, scripts, executables, targets and shared paths |
+| Inspect the library     | `list`, `show NAME`                     | `skills` for list, individual `source`, `content`, and `installs` for show      |
+| Check changes           | `status`                                | `skills`, `outdated`, `upToDate`, `withInstallIssues`, and `failed`             |
+| Review an update        | `update NAME --diff`                    | `dryRun`, `wouldUpdate`, and `results` including the text diff when checked     |
+| Restore a saved version | `rollback NAME`                         | `restored`, `targets`, `updatedAt`, and the previous `revision` when known      |
 
 For partial failures, `add`, `status`, and `update` include results in `data` alongside `error.message`.

@@ -48,9 +48,9 @@ describe("review before installation", () => {
     const projectBefore = await treeChecksum(testEnv.projectDir);
     const args = [...add, "--dry-run", "--agents", "codex"];
     const { stdout } = await runCliSuccess(args, opts);
-    expect(stdout).toContain(path.join(testEnv.projectDir, ".codex/skills/tool"));
+    expect(stdout).toContain(path.join(testEnv.projectDir, ".agents/skills/tool"));
     expect(await treeChecksum(testEnv.projectDir)).toBe(projectBefore);
-    await fs.mkdir(path.join(testEnv.projectDir, ".codex/skills/tool"), { recursive: true });
+    await fs.mkdir(path.join(testEnv.projectDir, ".agents/skills/tool"), { recursive: true });
     await runCliFailure(args, opts);
     expect(await treeChecksum(testEnv.configDir)).toBe(before);
   });

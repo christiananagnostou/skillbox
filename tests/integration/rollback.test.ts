@@ -36,7 +36,7 @@ describe("local rollback", () => {
     const restored = await runCliSuccess(rollback, offline);
     expect(restored.json).toMatchObject({ data: { restored: true, revision: "a".repeat(40) } });
     expect(await treeChecksum(stored())).toBe(first);
-    expect(await treeChecksum(path.join(testEnv.testRoot, ".codex/skills/tool"))).toBe(first);
+    expect(await treeChecksum(path.join(testEnv.testRoot, ".agents/skills/tool"))).toBe(first);
     expect(await fs.readFile(path.join(testEnv.agentSkillsDir, "tool/scripts/tool"), "utf8")).toBe(
       "first"
     );

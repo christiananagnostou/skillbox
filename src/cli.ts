@@ -16,13 +16,21 @@ import { registerShow } from "./commands/show.js";
 import { registerStatus } from "./commands/status.js";
 import { registerUpdate } from "./commands/update.js";
 import { handleCommandError } from "./lib/command.js";
+import { printJson } from "./lib/output.js";
 import { runOnboarding } from "./lib/onboarding.js";
 
 const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
 const program = new Command();
-const json = process.argv.slice(2).includes("--json");
+const args = process.argv.slice(2);
+const json = args.includes("--json");
+let help = "";
 if (json) {
-  program.exitOverride().configureOutput({ writeErr: () => {} });
+  program.exitOverride().configureOutput({
+    writeErr: () => {},
+    writeOut: (text) => {
+      help += text;
+    },
+  });
 }
 program.hook("preAction", async (_, action) => {
   if (["update", "rollback"].includes(action.name()) || action.opts().list || action.opts().dryRun)
@@ -58,8 +66,14 @@ program.helpCommand("help [command]", "Show help for a command");
 try {
   await program.parseAsync();
 } catch (error) {
-  if (!(error instanceof CommanderError && error.exitCode === 0)) {
-    const [first, second] = process.argv.slice(2);
+  if (error instanceof CommanderError && error.exitCode === 0) {
+    if (json) {
+      if (error.code === "commander.version")
+        printJson({ ok: true, command: "version", data: { version } });
+      else printJson({ ok: true, command: "help", data: { help: help.trimEnd() } });
+    }
+  } else {
+    const [first, second] = args;
     const command =
       ["config", "meta", "project"].includes(first) && second && !second.startsWith("-")
         ? `${first} ${second}`

@@ -7,11 +7,11 @@ export type RepoRef = {
   path?: string;
 };
 
-const REPO_URL_REGEX = /^https?:\/\/github\.com\/(.+?)\/(.+?)(?:\.git)?(?:\/)?$/i;
-const TREE_URL_REGEX = /^https?:\/\/github\.com\/(.+?)\/(.+?)\/tree\/([^/]+)\/(.+)$/i;
+const REPO_URL_REGEX = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/)?$/i;
+const TREE_URL_REGEX = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/tree\/([^/]+)\/(.+)$/i;
 
 export function parseRepoRef(input: string): RepoRef | null {
-  if (input.includes("github.com") && input.includes("/tree/")) {
+  if (/^https?:\/\/github\.com\//i.test(input) && input.includes("/tree/")) {
     const match = input.match(TREE_URL_REGEX);
     if (!match) {
       return null;

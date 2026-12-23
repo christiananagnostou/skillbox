@@ -21,4 +21,5 @@ jobs:
         run: node -e "require('node:assert/strict').equal(process.env.GITHUB_REF_NAME, 'v' + require('./package.json').version)"
       - run: npm ci --ignore-scripts
       - run: npm run test:ci
+      - run: npm run test:package
       - run: npm publish --provenance --access public

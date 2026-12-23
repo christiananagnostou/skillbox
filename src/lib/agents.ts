@@ -29,8 +29,8 @@ export function agentPaths(projectRoot: string): Record<AgentId, AgentPathMap> {
       user: [path.join(home, ".cursor", "skills")],
     },
     codex: {
-      project: [path.join(projectRoot, ".codex", "skills")],
-      user: [path.join(home, ".codex", "skills")],
+      project: [path.join(projectRoot, ".agents", "skills")],
+      user: [path.join(home, ".agents", "skills")],
     },
     amp: {
       project: [path.join(projectRoot, ".agents", "skills")],
@@ -54,7 +54,10 @@ export type AgentPath = {
 };
 
 export function getUserPathsForAgents(projectRoot: string, agents: AgentId[]): AgentPath[] {
-  return getPathsForAgents(projectRoot, agents, "user");
+  const paths = getPathsForAgents(projectRoot, agents, "user");
+  if (agents.includes("codex"))
+    paths.push({ agent: "codex", path: path.join(home, ".codex", "skills") });
+  return paths;
 }
 
 export function getProjectPathsForAgents(projectRoot: string, agents: AgentId[]): AgentPath[] {

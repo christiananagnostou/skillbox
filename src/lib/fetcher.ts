@@ -44,7 +44,25 @@ export async function fetchResponse(url: string): Promise<Response> {
 
   const response = await fetch(url, { headers });
   if (!response.ok) {
-    throw new Error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
+    if (
+      isGitHubUrl(url) &&
+      (response.status === 403 || response.status === 429) &&
+      response.headers.get("x-ratelimit-remaining") === "0"
+    ) {
+      const reset = Number(response.headers.get("x-ratelimit-reset"));
+      const when =
+        reset > 0 && reset < 8640000000000
+          ? ` after ${new Date(reset * 1000).toISOString()}`
+          : " later";
+      const advice = headers.Authorization
+        ? ""
+        : " Sign in with gh auth login for authenticated requests.";
+      throw new Error(`GitHub API rate limit reached. Retry${when}.${advice}`);
+    }
+    const resource = new URL(url);
+    throw new Error(
+      `Failed to fetch ${resource.origin}${resource.pathname}: ${response.status} ${response.statusText}`
+    );
   }
   return response;
 }

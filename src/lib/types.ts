@@ -50,6 +50,7 @@ export type SkillInstallScope = "user" | "project";
 export type SkillInstall = {
   scope: SkillInstallScope;
   agent: string;
+  alsoFor?: string[];
   path: string;
   projectRoot?: string;
   mode?: "symlink" | "copy" | "external";

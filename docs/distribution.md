@@ -1,64 +1,28 @@
-# Distribution Plan (v1)
+# Installing and verifying Skillbox
 
-Skillbox v1 uses npm as the primary distribution channel, with a Homebrew tap that installs from npm. This keeps the release process simple and avoids cross-platform binary builds in the first release.
+The [skillbox npm package](https://www.npmjs.com/package/skillbox) ships the Node.js CLI from [christiananagnostou/skillbox](https://github.com/christiananagnostou/skillbox). Use Node.js 22.12 or later.
 
-## npm (primary)
-
-Publish to npm under the user account:
-
-- https://www.npmjs.com/~canagnostou
-
-Install:
-
-```
-npm i -g skillbox
+```bash
+npm install -g skillbox
+skillbox --version
+skillbox --help
 ```
 
-## Homebrew (secondary)
+Installing the CLI leaves existing skills in place. To update the CLI, run the install command again. To select a release, append the version, for example `npm install -g skillbox@1.0.0`.
 
-Create a personal tap repository under your GitHub account:
+## How do I check the package source?
 
-- https://github.com/christiananagnostou/homebrew-skillbox
+Compare the package’s `gitHead` with the commit on its [GitHub release](https://github.com/christiananagnostou/skillbox/releases). Follow the provenance link on npm to see the publishing workflow.
 
-Formula strategy:
-
-- Use Node as a dependency
-- Install via npm inside the formula
-
-Example outline:
-
-```
-class Skillbox < Formula
-  desc "Local-first, agent-agnostic skills manager"
-  homepage "https://github.com/christiananagnostou/skillbox"
-  url "https://registry.npmjs.org/skillbox/-/skillbox-<version>.tgz"
-  sha256 "<sha256>"
-
-  depends_on "node"
-
-  def install
-    command "npm", "install", "-g", "skillbox"
-  end
-end
+```bash
+npm view skillbox@1.0.0 version repository.url gitHead dist.attestations
 ```
 
-Note:
+For a local check, use an empty directory and a current npm CLI.
 
-- This can be replaced with native binaries later.
+```bash
+npm install --ignore-scripts skillbox@1.0.0
+npm audit signatures
+```
 
-## Windows
-
-- v1 uses npm only.
-- Optional future support: winget or scoop.
-
-## Release Flow (v1)
-
-1. Update version in package.json
-2. Publish to npm
-3. Update Homebrew tap formula
-
-## Future Options
-
-- Native binaries via pkg or Rust/Go core
-- GitHub Releases + brew formula pointing to binaries
-- Windows installer integration
+The [release workflow](npm-release.md) publishes the CLI from GitHub Actions. Review third-party skills separately before giving them to an agent.

@@ -1,8 +1,9 @@
 {
   "name": "skillbox",
-  "version": "0.6.0",
-  "description": "Local CLI to install, review, and update SKILL.md agent skills for Claude Code, Codex, Cursor, and OpenCode.",
+  "version": "1.0.0",
+  "description": "Local CLI to preview, install, update, and roll back SKILL.md agent skills for Claude Code, Codex, Cursor, and OpenCode.",
   "keywords": [
+    "agent-skill-manager",
     "agent-skills",
     "claude-code",
     "cli",
@@ -46,6 +47,7 @@
     "pretest": "npm run build",
     "test": "vitest run",
     "pretest:watch": "npm run build",
+    "test:package": "node tests/package-smoke.mjs",
     "test:watch": "vitest",
     "pretest:ci": "npm run build",
     "test:ci": "vitest run --reporter=verbose --reporter=junit --outputFile=test-results.xml",

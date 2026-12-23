@@ -2,7 +2,7 @@
 
 Skillbox installs into user-level agent directories by default. To install into the current project, run `skillbox config set --default-scope project` and then run `skillbox add` inside the project. The `--global` flag overrides that setting for a single install. Restore the default with `skillbox config set --default-scope user`.
 
-Use `--agents claude,codex` to select agents. Each agent gets its own [install path](paths.md). Skillbox uses detected agents on first run. If it detects none, specify `--agents` or set a default agent before installing.
+Use `--agents claude,codex` to select agents. Some agents share an [install path](paths.md). Other agents may also read that directory. Skillbox uses detected agents on first run. If it detects none, specify `--agents` or set a default agent before installing.
 
 ## Shared versions
 

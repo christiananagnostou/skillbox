@@ -2,7 +2,7 @@ import type { Command } from "commander";
 
 import { getErrorMessage, handleCommandError } from "../lib/command.js";
 import { loadIndex, saveIndex, sortIndex } from "../lib/index.js";
-import { collectProjectSkills, isProjectInstall } from "../lib/installs.js";
+import { collectProjectSkills, formatInstallTarget, isProjectInstall } from "../lib/installs.js";
 import {
   isJsonEnabled,
   printFailure,
@@ -154,7 +154,7 @@ function printUpdate(result: UpdateResult, dryRun: boolean): void {
     printInfo(`    Source    ${result.location}`);
     if (result.revision) printInfo(`    Commit    ${result.revision}`);
     for (const target of result.targets ?? []) {
-      printInfo(`    Target    ${target.agent}  ${target.path}`);
+      printInfo(`    Target    ${formatInstallTarget(target)}  ${target.path}`);
     }
   }
   if (result.changes) {

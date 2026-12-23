@@ -33,6 +33,8 @@ const SKILL_ROOTS = [
   ".skills",
   ".skill",
   "agents/skills",
+  ".agents/skills",
+  ".agent/skills",
   ".claude/skills",
   ".codex/skills",
   ".cursor/skills",
@@ -167,28 +169,15 @@ export async function listRepoSkills(
 ): Promise<{ ref: RepoRef; skills: RepoSkill[] } & RepositoryTree> {
   let ref = parseRepoRef(input);
   if (!ref) throw new Error("Unsupported repo URL or shorthand.");
-  // A reviewed SHA alone does not tell us whether shorthand tracked main or master.
-  if (requested && !ref.path && ref.ref === "main") {
+  // Keep shorthand on the repository default, including when applying a reviewed commit.
+  if (!ref.path && ref.ref === "main") {
     const info = await fetchJson<{ default_branch: string }>(
       `https://api.github.com/repos/${ref.owner}/${ref.repo}`
     );
-    if (info.default_branch === "master") ref = { ...ref, ref: "master" };
+    if (!info.default_branch) throw new Error("GitHub did not return a default branch.");
+    ref = { ...ref, ref: info.default_branch };
   }
-  let snapshot: RepositoryTree;
-  try {
-    snapshot = await getTree(ref, requested);
-  } catch (error) {
-    if (
-      requested ||
-      ref.ref !== "main" ||
-      ref.path ||
-      !(error instanceof Error && error.message.includes(": 404"))
-    )
-      throw error;
-    ref = { ...ref, ref: "master" };
-    snapshot = await getTree(ref, requested);
-  }
-  const { tree, revision } = snapshot;
+  const { tree, revision } = await getTree(ref, requested);
   const skills = filterSkills(tree, ref.path, ref.repo.toLowerCase() === "skills" && !ref.path);
   if (!skills.length) throw new Error("No skills found in repository.");
   const root = skills.find((skill) => !skill.path && !ref.path);

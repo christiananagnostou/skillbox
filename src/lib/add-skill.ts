@@ -1,8 +1,9 @@
 import { loadConfig } from "./config.js";
+import { saveIndex, sortIndex, upsertSkill } from "./index.js";
+import { formatInstallTarget, isSharedPath } from "./installs.js";
 import { inspectPath } from "./managed-files.js";
 import { printInfo } from "./output.js";
 import type { TreeEntry } from "./repo-skills.js";
-import { saveIndex, sortIndex, upsertSkill } from "./index.js";
 import { checkStore, skillDir, verifySkill, storeSkill, type WriteExtras } from "./skill-store.js";
 import { checkInstalls, resolveInstalls, syncInstalls } from "./sync.js";
 import type { SkillIndex, SkillInstall, SkillMetadata, SkillSource } from "./types.js";
@@ -44,6 +45,7 @@ export type AddPreview = {
   scripts: string[];
   executables: string[];
   targets: SkillInstall[];
+  sharedPaths: string[];
 };
 
 export async function previewAdd(
@@ -78,6 +80,7 @@ export async function previewAdd(
     files: files.sort(),
     scripts: files.filter((file) => /(^|\/)scripts\//i.test(file)),
     executables: executables.sort(),
+    sharedPaths: installs.filter((i) => isSharedPath(i.path)).map((i) => i.path),
     targets: installs.map((target) => ({ ...target, mode: target.mode ?? installMode })),
   };
 }
@@ -109,7 +112,8 @@ export function printAddPreview(plan: AddPreview): void {
     printInfo(`  ${label.padEnd(12)}${file}`);
   }
   for (const target of plan.targets)
-    printInfo(`  Target    ${target.agent} (${target.mode})  ${target.path}`);
+    printInfo(`  Target    ${formatInstallTarget(target)} (${target.mode})  ${target.path}`);
+  if (plan.sharedPaths.length) printInfo("  Other agents can also read .agents/skills.");
 }
 
 export async function addSkill(

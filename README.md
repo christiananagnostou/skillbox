@@ -1,15 +1,15 @@
 # Skillbox — a local CLI for managing agent skills
 
-Skillbox installs and updates `SKILL.md` skills for Claude Code, Codex, Cursor, OpenCode, Amp, and Antigravity. Keep one local library and choose which agents and projects use each skill.
+Skillbox is a local, open-source agent skills manager for Claude Code, Codex, Cursor, OpenCode, Amp, and Antigravity. Preview a `SKILL.md` install, review script changes, install an exact GitHub commit, and roll back an update offline.
 
-Install directly from GitHub or a Markdown URL, review changes before updating, and disable a skill across agents with one command. Skillbox records each source on your machine. There’s no central skill registry or background updater.
+The [`skillbox` npm package](https://www.npmjs.com/package/skillbox) comes from [christiananagnostou/skillbox](https://github.com/christiananagnostou/skillbox). It keeps one library on your machine. There’s no central skill registry or background updater.
 
 [![CI](https://github.com/christiananagnostou/skillbox/actions/workflows/ci.yml/badge.svg)](https://github.com/christiananagnostou/skillbox/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/skillbox.svg)](https://www.npmjs.com/package/skillbox)
 
 ## Get started
 
-Install the CLI with Node.js 22.12 or later. Then list this repository’s skills without installing any of them.
+Install the CLI with Node.js 22.12 or later. Then preview this repository’s Skillbox guide for Codex.
 
 ```bash
 npm install -g skillbox
@@ -23,15 +23,17 @@ skillbox add christiananagnostou/skillbox --skill skillbox --agents codex --revi
 skillbox show skillbox
 ```
 
+New Codex installs go to `~/.agents/skills/` by default. Other agents can read this shared directory. Existing Codex installs keep their recorded paths. See the [directory and upgrade guide](https://github.com/christiananagnostou/skillbox/blob/main/docs/paths.md).
+
 Use `skillbox add owner/repo --list` to see names. If a repository has multiple skills, select one with `--skill` or repeat the flag to select several. Only `--all` installs every skill in a multi-skill repository. Use `--agents claude,codex` to share it with both agents. The default is a user-level install for the agents saved in your config on first run. Check those defaults with `skillbox config get`.
 
-## What Skillbox does with your files
+## Where does Skillbox store agent skills?
 
 - Skillbox stores one version per name in `~/.config/skillbox/skills/`. Agents use links or copies. An update affects every project linked to that version.
-- A GitHub install includes the skill’s supporting files and scripts. A direct `SKILL.md` URL brings in just the Markdown. Skillbox writes the files without running the skill’s scripts.
+- A GitHub install includes the skill’s supporting files and scripts. A direct `SKILL.md` URL brings in just the Markdown. A local import leaves the original folder in place.
 - `skillbox status` checks for changes to GitHub skills, including their supporting files, and checks the Markdown for direct URLs.
 
-## Review an update
+## How do I review a skill update before applying it?
 
 ```bash
 skillbox status
@@ -41,7 +43,21 @@ skillbox update skillbox --revision COMMIT_SHA
 
 `status` summarizes current skills and shows what needs attention, including missing installs and edited copies. `--diff` previews text and permission changes without applying them. It flags binary and large files for separate review. Use the commit from this update preview to apply exactly what you reviewed. Future checks still follow the branch.
 
-**Review the instructions and scripts before installing or updating.** Your agent can follow those instructions and run commands with its permissions. Skillbox does not vet publishers, scan for malware, or sandbox your agent.
+For example, an update can change a script while leaving `SKILL.md` untouched. Here’s an excerpt from the [reproducible update example](https://github.com/christiananagnostou/skillbox/blob/main/docs/testing.md#manual-smoke-test).
+
+```diff
+--- a/scripts/tool
++++ b/scripts/tool
+@@ -1,1 +1,1 @@
+-first
+\ No newline at end of file
++second
+\ No newline at end of file
+```
+
+## Does Skillbox run downloaded scripts?
+
+Skillbox writes the files without executing the skill’s scripts. **Read the instructions and scripts before installing or updating.** Your agent can follow those instructions and run commands with its permissions. Skillbox does not vet publishers, scan for malware, or sandbox your agent.
 
 ## How do I undo a skill update?
 
@@ -64,9 +80,9 @@ The [CLI reference](https://github.com/christiananagnostou/skillbox/blob/main/do
 
 **Upgrading from 0.3.x?** Use `skillbox update --all` for bulk updates. Bare `update` stops without changing anything. See [CLI changes](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md#upgrading-from-03x) and [how Skillbox protects existing files](https://github.com/christiananagnostou/skillbox/blob/main/docs/storage.md).
 
-## Supported agents
+## How do I verify the Skillbox CLI?
 
-Skillbox supports Claude Code, Codex, Cursor, OpenCode, Amp, and Antigravity. See [agent directories](https://github.com/christiananagnostou/skillbox/blob/main/docs/paths.md) for the user and project paths.
+Check the [npm package and release provenance](https://github.com/christiananagnostou/skillbox/blob/main/docs/distribution.md) against the [GitHub release](https://github.com/christiananagnostou/skillbox/releases).
 
 ## Scripts and agents
 
