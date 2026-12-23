@@ -24,7 +24,7 @@ if (json) {
   program.exitOverride().configureOutput({ writeErr: () => {} });
 }
 program.hook("preAction", async (_, action) => {
-  if (action.name() === "update" || action.opts().list) return;
+  if (action.name() === "update" || action.opts().list || action.opts().dryRun) return;
   await runOnboarding(json);
 });
 

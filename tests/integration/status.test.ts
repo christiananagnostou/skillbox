@@ -42,11 +42,12 @@ describe("status command", () => {
       });
     });
 
-    it("shows skill in status", async () => {
+    it("summarizes local skills without printing healthy rows", async () => {
       const result = await runCli(["status"]);
 
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain("local-status-skill");
+      expect(result.stdout).toContain("1 local");
+      expect(result.stdout).not.toContain("local-status-skill");
     });
 
     it("returns skill status with --json", async () => {

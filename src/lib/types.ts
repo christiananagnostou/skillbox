@@ -6,6 +6,7 @@ export type SkillSource = {
   repo?: string;
   path?: string;
   ref?: string;
+  revision?: string;
 };
 
 export type SkillMetadata = {

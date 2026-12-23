@@ -29,6 +29,7 @@ function mockGit(path: string): void {
   const sha = gitBlobId(Buffer.from(REMOTE_MARKDOWN));
   fetchTextMock.mockResolvedValue(
     JSON.stringify({
+      sha: "a".repeat(40),
       tree: [{ path, sha, type: "blob", mode: "100644" }],
     })
   );
@@ -106,7 +107,7 @@ describe("checkSkillStatus", () => {
     });
 
     expect(fetchResponse).toHaveBeenCalledWith(
-      "https://raw.githubusercontent.com/acme/skills/main/skills/git-one/SKILL.md"
+      "https://raw.githubusercontent.com/acme/skills/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/skills/git-one/SKILL.md"
     );
     expect(status).toMatchObject({
       name: "git-one",
@@ -130,7 +131,7 @@ describe("checkSkillStatus", () => {
     });
 
     expect(fetchResponse).toHaveBeenCalledWith(
-      "https://raw.githubusercontent.com/acme/skills/main/SKILL.md"
+      "https://raw.githubusercontent.com/acme/skills/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/SKILL.md"
     );
     expect(status.outdated).toBe(false);
     expect(status.remoteChecksum).toBe(checksum);
@@ -142,9 +143,9 @@ describe("checkSkillStatus", () => {
     const load = createTreeLoader();
     const ref = { owner: "demo", repo: "skills", ref: "main" };
     await Promise.all([load(ref), load({ ...ref, path: "skills/test" })]);
-    expect(fetchTextMock).toHaveBeenCalledTimes(1);
-    await load({ ...ref, ref: "v1" });
     expect(fetchTextMock).toHaveBeenCalledTimes(2);
+    await load({ ...ref, ref: "v1" });
+    expect(fetchTextMock).toHaveBeenCalledTimes(4);
   });
 
   it("returns an error for git skills missing repo metadata", async () => {

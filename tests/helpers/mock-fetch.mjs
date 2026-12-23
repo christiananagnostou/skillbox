@@ -4,6 +4,21 @@ import { createHash } from "node:crypto";
 const responses = new Map();
 function repository(repo, files) {
   const tree = [];
+  responses.set(`https://api.github.com/repos/${repo}`, JSON.stringify({ default_branch: "main" }));
+  const revision = (
+    process.env.SKILLBOX_TEST_REVISION
+      ? "b"
+      : process.env.SKILLBOX_TEST_FILES === "changed"
+        ? "c"
+        : process.env.SKILLBOX_TEST_FILES === "mode"
+          ? "d"
+          : "a"
+  ).repeat(40);
+  for (const ref of [process.env.SKILLBOX_TEST_BRANCH_MOVED ? "new" : "main", revision])
+    responses.set(
+      `https://api.github.com/repos/${repo}/commits/${ref}`,
+      JSON.stringify({ sha: revision })
+    );
   for (const [path, original] of Object.entries(files)) {
     const content =
       original && process.env.SKILLBOX_TEST_REVISION && path.endsWith("SKILL.md")
@@ -16,10 +31,11 @@ function repository(repo, files) {
       .digest("hex");
     const executable = process.env.SKILLBOX_TEST_FILES === "mode" && path === "scripts/tool";
     tree.push({ type: "blob", path, sha, mode: executable ? "100755" : "100644" });
+    responses.set(`https://raw.githubusercontent.com/${repo}/${revision}/${path}`, content);
     responses.set(`https://raw.githubusercontent.com/${repo}/main/${path}`, content);
   }
   responses.set(
-    `https://api.github.com/repos/${repo}/git/trees/main?recursive=1`,
+    `https://api.github.com/repos/${repo}/git/trees/${revision}?recursive=1`,
     JSON.stringify({ tree, truncated: Boolean(process.env.SKILLBOX_TEST_TRUNCATED) })
   );
 }

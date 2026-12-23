@@ -18,6 +18,7 @@ export type TreeEntry = {
   path: string;
   type: "blob" | "tree" | "commit";
   mode: string;
+  size?: number;
   sha: string;
 };
 
@@ -92,18 +93,38 @@ function filterSkills(entries: TreeEntry[], basePath?: string, includeAll = fals
   });
 }
 
-async function getTree(ref: RepoRef): Promise<TreeEntry[]> {
-  const result = await fetchJson<TreeResponse>(buildTreeUrl(ref));
-  if (result.truncated) throw new Error("GitHub returned an incomplete file list.");
-  return result.tree;
+type RepositoryTree = { revision: string; tree: TreeEntry[] };
+
+function isCommit(ref: string): boolean {
+  return /^[0-9a-f]{40}$/i.test(ref);
 }
 
-// Share a single file listing across skills from the same repository and ref for this command.
-export function createTreeLoader(): (ref: RepoRef) => Promise<TreeEntry[]> {
-  const cache = new Map<string, Promise<TreeEntry[]>>();
+async function getTree(ref: RepoRef, revision?: string): Promise<RepositoryTree> {
+  if (revision !== undefined && !isCommit(revision))
+    throw new Error("Use a full 40-character GitHub commit SHA with --revision.");
+  if (revision && isCommit(ref.ref) && ref.ref.toLowerCase() !== revision.toLowerCase())
+    throw new Error("This source is pinned to a different commit.");
+  const requested = revision ?? ref.ref;
+  const { sha } = await fetchJson<{ sha: string }>(
+    `https://api.github.com/repos/${ref.owner}/${ref.repo}/commits/${encodeURIComponent(requested)}`
+  );
+  if (
+    typeof sha !== "string" ||
+    !isCommit(sha) ||
+    (isCommit(requested) && sha !== requested.toLowerCase())
+  )
+    throw new Error("GitHub did not return the requested commit.");
+  const result = await fetchJson<TreeResponse>(buildTreeUrl({ ...ref, ref: sha }));
+  if (result.truncated) throw new Error("GitHub returned an incomplete file list.");
+  return { revision: sha, tree: result.tree };
+}
+
+// Resolve once per repository and ref. All downloads in this command use that commit.
+export function createTreeLoader(revision?: string): (ref: RepoRef) => Promise<RepositoryTree> {
+  const cache = new Map<string, Promise<RepositoryTree>>();
   return (ref) => {
     const key = buildTreeUrl(ref);
-    const request = cache.get(key) ?? getTree(ref);
+    const request = cache.get(key) ?? getTree(ref, revision);
     cache.set(key, request);
     return request;
   };
@@ -141,36 +162,46 @@ export function repoFiles(source: SkillSource, tree: TreeEntry[]): TreeEntry[] {
 }
 
 export async function listRepoSkills(
-  input: string
-): Promise<{ ref: RepoRef; skills: RepoSkill[]; tree: TreeEntry[] }> {
+  input: string,
+  requested?: string
+): Promise<{ ref: RepoRef; skills: RepoSkill[] } & RepositoryTree> {
   let ref = parseRepoRef(input);
   if (!ref) throw new Error("Unsupported repo URL or shorthand.");
-  let tree: TreeEntry[];
+  // A reviewed SHA alone does not tell us whether shorthand tracked main or master.
+  if (requested && !ref.path && ref.ref === "main") {
+    const info = await fetchJson<{ default_branch: string }>(
+      `https://api.github.com/repos/${ref.owner}/${ref.repo}`
+    );
+    if (info.default_branch === "master") ref = { ...ref, ref: "master" };
+  }
+  let snapshot: RepositoryTree;
   try {
-    tree = await getTree(ref);
+    snapshot = await getTree(ref, requested);
   } catch (error) {
     if (
+      requested ||
       ref.ref !== "main" ||
       ref.path ||
       !(error instanceof Error && error.message.includes(": 404"))
     )
       throw error;
     ref = { ...ref, ref: "master" };
-    tree = await getTree(ref);
+    snapshot = await getTree(ref, requested);
   }
+  const { tree, revision } = snapshot;
   const skills = filterSkills(tree, ref.path, ref.repo.toLowerCase() === "skills" && !ref.path);
   if (!skills.length) throw new Error("No skills found in repository.");
   const root = skills.find((skill) => !skill.path && !ref.path);
   if (root) {
     const entry = tree.find((file) => file.path === "SKILL.md");
     if (!entry) throw new Error("Missing root SKILL.md");
-    root.markdown = await fetchRepoFile(ref, entry);
+    root.markdown = await fetchRepoFile({ ...ref, ref: revision }, entry);
     root.name = parseSkillMarkdown(root.markdown).name || ref.repo;
   }
-  return { ref, skills, tree };
+  return { ref, skills, tree, revision };
 }
 
-async function fetchRepoBytes(ref: RepoRef, file: TreeEntry): Promise<Uint8Array> {
+export async function fetchRepoBytes(ref: RepoRef, file: TreeEntry): Promise<Uint8Array> {
   const filePath = [ref.path, file.path].filter(Boolean).join("/");
   const response = await fetchResponse(buildRawUrl(ref, filePath));
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -199,6 +230,11 @@ export function gitRef(source: SkillSource): RepoRef {
   };
 }
 
+export function downloadRef(source: SkillSource): RepoRef {
+  const ref = gitRef(source);
+  return { ...ref, ref: source.revision ?? ref.ref };
+}
+
 export async function fetchSourceMarkdown(
   source: SkillSource,
   files: TreeEntry[]
@@ -209,7 +245,7 @@ export async function fetchSourceMarkdown(
   }
   const markdown = files.find((file) => file.path === "SKILL.md");
   if (!markdown) throw new Error("Missing SKILL.md");
-  return fetchRepoFile(gitRef(source), markdown);
+  return fetchRepoFile(downloadRef(source), markdown);
 }
 
 // SKILL.md and Skillbox's own skill.json are written by storeSkill.
@@ -218,7 +254,7 @@ export async function writeRepoExtras(
   directory: string,
   files: TreeEntry[]
 ): Promise<void> {
-  const ref = gitRef(source);
+  const ref = downloadRef(source);
   for (const entry of files) {
     if (entry.path === "SKILL.md") continue;
     const target = path.join(directory, entry.path);

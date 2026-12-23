@@ -19,11 +19,11 @@ import type { IndexedSkill, SkillInstall } from "./types.js";
 
 export async function resolveInstalls(
   name: string,
-  options: { global?: boolean; agents?: string },
+  options: { global?: boolean; agents?: string; dryRun?: boolean },
   existing?: IndexedSkill
 ): Promise<SkillInstall[]> {
   const { projectRoot, scope, agentList } = await resolveRuntime(options);
-  const project = await ensureProjectRegistered(projectRoot, scope);
+  const project = await ensureProjectRegistered(projectRoot, scope, options.dryRun);
   const paths = buildProjectAgentPaths(projectRoot, project);
   const targets = new Map<string, SkillInstall>();
   for (const agent of agentList) {
@@ -53,7 +53,8 @@ type CheckedInstall = {
 // Old indexes include skipped targets. An index entry alone cannot establish ownership.
 export async function checkInstalls(
   name: string,
-  installs: SkillInstall[]
+  installs: SkillInstall[],
+  previewNewProject = false
 ): Promise<CheckedInstall[]> {
   const source = skillDir(name);
   const projects = installs.some((i) => i.scope === "project") ? await loadProjects() : undefined;
@@ -72,7 +73,8 @@ export async function checkInstalls(
       throw new Error(`Cannot manage this install: ${target}`);
     }
     const project = scope === "project" && projects ? findProject(projects, root) : undefined;
-    if (scope === "project" && !project) throw new Error(`Project not registered: ${root}`);
+    if (scope === "project" && !project && !previewNewProject)
+      throw new Error(`Project not registered: ${root}`);
     const paths = buildProjectAgentPaths(root, project);
     const validPath = paths[agent][scope].some((base) => path.join(base, name) === target);
     // Old releases also recorded Claude links for these agents. Never recreate them.

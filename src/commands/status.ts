@@ -23,7 +23,7 @@ function groupBySource(statuses: SkillStatus[]): SourceGroup[] {
   return grouped.map(({ key, items }) => {
     const trackable = items.some((s) => s.trackable);
     const outdatedCount = items.filter((s) => s.outdated).length;
-    const upToDateCount = items.filter((s) => s.trackable && !s.outdated && !s.error).length;
+    const upToDateCount = items.filter((s) => isCurrent(s)).length;
 
     return {
       source: key,
@@ -35,36 +35,50 @@ function groupBySource(statuses: SkillStatus[]): SourceGroup[] {
   });
 }
 
-function formatSourceHeader(group: SourceGroup): string {
-  const count = group.skills.length;
-  const skillWord = count === 1 ? "skill" : "skills";
-
-  if (!group.trackable) {
-    return `${group.source} (${count} ${skillWord} - not tracked)`;
-  }
-
-  if (group.outdatedCount > 0) {
-    return `${group.source} (${count} ${skillWord}, ${group.outdatedCount} outdated)`;
-  }
-
-  return `${group.source} (${count} ${skillWord})`;
+function isCurrent(s: SkillStatus): boolean {
+  return s.trackable && !s.outdated && !s.error && !s.installIssues.length;
 }
 
-function printSourceGroup(group: SourceGroup, disabled: Set<string>): void {
-  printInfo(formatSourceHeader(group));
-
-  for (const skill of group.skills) {
-    const name = disabled.has(skill.name) ? `${skill.name} [disabled]` : skill.name;
-    if (!group.trackable) {
-      printInfo(`  ${name}`);
-    } else if (skill.error) {
-      printInfo(`  ? ${name} (${skill.error})`);
-    } else if (skill.outdated) {
-      printInfo(`  ✗ ${name} (outdated)`);
-    } else {
-      printInfo(`  ✓ ${name}`);
-    }
+function printSummary(statuses: SkillStatus[], current: number): void {
+  const count = (test: (s: SkillStatus) => boolean) => statuses.filter(test).length;
+  const parts = [`${current} current`];
+  const totals: [string, number][] = [
+    ["outdated", count((s) => s.outdated)],
+    ["local", count((s) => !s.trackable)],
+    ["missing", count((s) => s.installIssues.some((i) => i.state === "missing"))],
+    ["stale", count((s) => s.installIssues.some((i) => i.state === "stale"))],
+    [
+      "locally modified",
+      count(
+        (s) => Boolean(s.locallyModified) || s.installIssues.some((i) => i.state === "modified")
+      ),
+    ],
+    ["conflicts", count((s) => s.installIssues.some((i) => i.state === "conflict"))],
+    ["failed checks", count((s) => Boolean(s.error) && !s.locallyModified)],
+  ];
+  for (const [label, total] of totals) if (total) parts.push(`${total} ${label}`);
+  printInfo(
+    statuses.length ? `Skill Status · ${parts.join(", ")}` : "Skill Status · No skills installed."
+  );
+  let suggest = false;
+  for (const s of statuses) {
+    const name = s.disabled ? s.name + " [disabled]" : s.name;
+    if (s.error) printInfo(`  ${name}  ${s.error}`);
+    else if (s.outdated) printInfo(`  ${name} (outdated)`);
+    for (const issue of s.installIssues) printInfo(`  ${name} (${issue.state})  ${issue.path}`);
+    if (
+      !s.disabled &&
+      s.trackable &&
+      !s.error &&
+      !s.installIssues.some((i) => i.state === "modified" || i.state === "conflict") &&
+      (s.outdated || s.installIssues.length)
+    )
+      suggest = true;
   }
+  if (suggest)
+    printInfo(
+      "Preview files with 'skillbox update <name> --dry-run' or review text with '--diff'."
+    );
 }
 
 export function registerStatus(program: Command): void {
@@ -93,7 +107,7 @@ export function registerStatus(program: Command): void {
         const sourceGroups = groupBySource(statuses);
         const totalOutdated = statuses.filter((s) => s.outdated).length;
         const totalTrackable = statuses.filter((s) => s.trackable).length;
-        const totalUpToDate = statuses.filter((s) => s.trackable && !s.outdated && !s.error).length;
+        const totalUpToDate = statuses.filter((s) => isCurrent(s)).length;
 
         const failed = statuses.filter((status) => status.error).length;
         const data = {
@@ -102,6 +116,7 @@ export function registerStatus(program: Command): void {
           upToDate: totalUpToDate,
           trackable: totalTrackable,
           failed,
+          withInstallIssues: statuses.filter((s) => s.installIssues.length).length,
           skills: statuses,
           bySource: sourceGroups,
         };
@@ -115,18 +130,7 @@ export function registerStatus(program: Command): void {
         } else if (isJsonEnabled(options)) printJson({ ok: true, command: "status", data });
         if (isJsonEnabled(options)) return;
 
-        const disabled = new Set(index.skills.filter((s) => s.disabled).map((s) => s.name));
-        printInfo("Skill Status");
-
-        for (const group of sourceGroups) {
-          printInfo("");
-          printSourceGroup(group, disabled);
-        }
-
-        if (statuses.some((s) => s.outdated && !disabled.has(s.name))) {
-          printInfo("");
-          printInfo("Preview file changes with 'skillbox update <name> --dry-run'.");
-        }
+        printSummary(statuses, totalUpToDate);
       } catch (error) {
         handleCommandError(options, "status", error);
       }
