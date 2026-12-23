@@ -3,15 +3,16 @@ import type { Command } from "commander";
 import { handleCommandError } from "../lib/command.js";
 import { collect } from "../lib/fs-utils.js";
 import { loadIndex, saveIndex, sortIndex, upsertSkill } from "../lib/index.js";
-import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
+import { isJsonEnabled, printError, printInfo, printJson } from "../lib/output.js";
 import { saveJson, treeChecksum } from "../lib/managed-files.js";
 import { backupLegacySkill, readSkillMetadata, skillDir, verifySkill } from "../lib/skill-store.js";
 
 export function registerMeta(program: Command): void {
-  const meta = program.command("meta").description("Manage skill metadata");
+  const meta = program.command("meta", { hidden: true }).description("Edit metadata (deprecated)");
 
   meta
     .command("set")
+    .description("Edit metadata (deprecated). Existing metadata is preserved on update.")
     .argument("<name>", "Skill name")
     .option("--category <category>", "Category", collect)
     .option("--tag <tag>", "Tag", collect)
@@ -55,6 +56,7 @@ export function registerMeta(program: Command): void {
             command: "meta set",
             data: {
               name,
+              deprecated: true,
               backup,
               categories: nextMetadata.categories ?? [],
               tags: nextMetadata.tags ?? [],
@@ -64,6 +66,7 @@ export function registerMeta(program: Command): void {
           return;
         }
 
+        printError("Warning: meta set is deprecated. Existing metadata is preserved on update.");
         if (backup) printInfo(`Saved legacy files to ${backup}`);
         printInfo(`Updated metadata for ${name}`);
       } catch (error) {

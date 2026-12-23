@@ -84,7 +84,7 @@ describe("add", () => {
   });
 
   it("returns one error with partial results on a failed repository install", async () => {
-    const result = await runCli(["add", "demo/partial", "--json"]);
+    const result = await runCli(["add", "demo/partial", "--all", "--json"]);
     expect(result.exitCode).toBe(1);
     expect(result.json).toMatchObject({
       ok: false,

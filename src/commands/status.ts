@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import { handleCommandError } from "../lib/command.js";
 import { loadIndex, saveIndex } from "../lib/index.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
+import { createTreeLoader } from "../lib/repo-skills.js";
 import { checkSkillStatus, type SkillStatus } from "../lib/status-check.js";
 import { groupAndSort, sortByName } from "../lib/source-grouping.js";
 
@@ -69,15 +70,16 @@ function printSourceGroup(group: SourceGroup, disabled: Set<string>): void {
 export function registerStatus(program: Command): void {
   program
     .command("status")
-    .description("Check remote SKILL.md files without updating")
+    .description("Check for changes to skills and supporting files")
     .option("--json", "JSON output")
     .action(async (options) => {
       try {
         const index = await loadIndex();
         const statuses: SkillStatus[] = [];
+        const loadTree = createTreeLoader();
 
         for (const skill of index.skills) {
-          const status = await checkSkillStatus(skill);
+          const status = await checkSkillStatus(skill, loadTree);
           statuses.push(status);
 
           // Update lastChecked for trackable skills
@@ -114,7 +116,7 @@ export function registerStatus(program: Command): void {
         if (isJsonEnabled(options)) return;
 
         const disabled = new Set(index.skills.filter((s) => s.disabled).map((s) => s.name));
-        printInfo(totalTrackable ? "Skill Status (SKILL.md only)" : "Skill Status");
+        printInfo("Skill Status");
 
         for (const group of sourceGroups) {
           printInfo("");
@@ -123,9 +125,7 @@ export function registerStatus(program: Command): void {
 
         if (statuses.some((s) => s.outdated && !disabled.has(s.name))) {
           printInfo("");
-          printInfo(
-            "Review the source and supporting files before running 'skillbox update <name>'."
-          );
+          printInfo("Preview file changes with 'skillbox update <name> --dry-run'.");
         }
       } catch (error) {
         handleCommandError(options, "status", error);

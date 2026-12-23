@@ -17,7 +17,7 @@ describe("update command", () => {
           skipped: number;
           results: Array<{ name: string; status: string }>;
         };
-      }>(["update"]);
+      }>(["update", "--all"]);
 
       expect(result.exitCode).toBe(0);
       const localResult = data?.data.results.find((r) => r.name === "local-update-skill");
@@ -30,16 +30,16 @@ describe("update command", () => {
       expect((await runCli(["add", TEST_URLS.validSkill])).exitCode).toBe(0);
     });
 
-    it("updates url-sourced skill when available", async () => {
+    it("reports an unchanged URL skill without rewriting it", async () => {
       const { result, data } = await runCliJson<{
         data: {
           results: Array<{ name: string; source: string; status: string }>;
         };
-      }>(["update"]);
+      }>(["update", "--all"]);
 
       expect(result.exitCode).toBe(0);
-      expect(data?.data.results).toEqual([
-        { name: "web-design-guidelines", source: "url", status: "updated" },
+      expect(data?.data.results).toMatchObject([
+        { name: "web-design-guidelines", source: "url", status: "unchanged" },
       ]);
     });
   });
@@ -69,7 +69,9 @@ describe("update command", () => {
           project: string | null;
           results: Array<{ name: string; status: string }>;
         };
-      }>(["update", "project-update-skill", "--project", testEnv.projectDir]);
+      }>(["update", "project-update-skill", "--project", testEnv.projectDir], {
+        env: { SKILLBOX_TEST_REVISION: "2" },
+      });
 
       expect(result.exitCode, result.stdout).toBe(0);
       expect(data?.data.project).toBe(testEnv.projectDir);
@@ -86,19 +88,19 @@ describe("update command", () => {
     });
 
     it("shows header with skill count", async () => {
-      const result = await runCli(["update"]);
+      const result = await runCli(["update", "--all"]);
 
       expect(result.stdout).toMatch(/Updating \d+ skills?\.\.\./);
     });
 
     it("shows dash indicator for skipped local skills", async () => {
-      const result = await runCli(["update"]);
+      const result = await runCli(["update", "--all"]);
 
       expect(result.stdout).toMatch(/^\s+-\s+progress-test-skill \(skipped\)/m);
     });
 
     it("shows summary line", async () => {
-      const result = await runCli(["update"]);
+      const result = await runCli(["update", "--all"]);
 
       expect(result.stdout).toMatch(/No trackable skills to update\.|Updated \d+ of \d+/);
     });
@@ -109,7 +111,9 @@ describe("update command", () => {
 
       expect(addResult.exitCode).toBe(0);
 
-      const result = await runCli(["update", "url-progress-skill"]);
+      const result = await runCli(["update", "url-progress-skill"], {
+        env: { SKILLBOX_TEST_REVISION: "2" },
+      });
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toMatch(/✓\s+url-progress-skill/);
@@ -129,7 +133,7 @@ describe("update command", () => {
     });
 
     it("does not show progress output in JSON mode", async () => {
-      const result = await runCli(["update", "--json"]);
+      const result = await runCli(["update", "--all", "--json"]);
 
       expect(result.stdout).not.toMatch(/Updating \d+ skills?\.\.\./);
       expect(result.stdout).not.toMatch(/[✓✗-]\s+progress-test-skill/);

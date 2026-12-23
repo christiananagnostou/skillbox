@@ -23,14 +23,23 @@ skillbox add christiananagnostou/skillbox --skill skillbox --agents codex
 skillbox show skillbox
 ```
 
-Keep `--skill` to install just one skill. **Without it, Skillbox installs every skill it finds in that repository.** Use `--agents claude,codex` to share it with both agents. The default is a user-level install for the agents saved in your config on first run. Check those defaults with `skillbox config get`.
+If a repository has multiple skills, select one with `--skill` or repeat the flag to select several. Only `--all` installs every skill in a multi-skill repository. Use `--agents claude,codex` to share it with both agents. The default is a user-level install for the agents saved in your config on first run. Check those defaults with `skillbox config get`.
 
 ## What Skillbox does with your files
 
 - Skillbox stores one version per name in `~/.config/skillbox/skills/`. Agents use links or copies. An update affects every project linked to that version.
 - A GitHub install includes the skill’s supporting files and scripts. A direct `SKILL.md` URL brings in just the Markdown. Skillbox writes the files without running the skill’s scripts.
-- `skillbox status` contacts the recorded sources and checks **only `SKILL.md`**. A script can change while that check still reports the skill as current.
-- `skillbox update <name>` refreshes the skill, including supporting files from GitHub. Omitting the name refreshes every enabled remote skill.
+- `skillbox status` checks for changes to GitHub skills, including their supporting files, and checks the Markdown for direct URLs.
+
+## Review an update
+
+```bash
+skillbox status
+skillbox update skillbox --dry-run
+skillbox update skillbox
+```
+
+The preview lists the source, affected agent paths, and files that would be added, changed, or removed. It leaves your files and index untouched. Read the changes at the source before running the last command. An update checks the source again, so a moving branch can change between commands. Use a [commit URL](docs/cli.md#reviewing-sources) to stay on a specific revision.
 
 **Review the instructions and scripts before installing or updating.** Your agent can follow those instructions and run commands with its permissions. Skillbox does not vet publishers, scan for malware, or sandbox your agent.
 
@@ -40,15 +49,15 @@ Keep `--skill` to install just one skill. **Without it, Skillbox installs every 
 | ------------------------- | -------------------------------------------------------------- |
 | `skillbox list`           | List skills on this machine                                    |
 | `skillbox show <name>`    | Read the installed instructions, source, and recorded targets  |
-| `skillbox status`         | Check for upstream Markdown changes without installing updates |
-| `skillbox update <name>`  | Refresh one skill after reviewing its source                   |
+| `skillbox status`         | Check for changes to instructions and supporting files         |
+| `skillbox update <name>`  | Refresh one skill after reviewing it with `--dry-run`          |
 | `skillbox disable <name>` | Remove managed links and copies while keeping the stored skill |
 | `skillbox enable <name>`  | Restore those links and copies                                 |
 | `skillbox remove <name>`  | Remove the stored skill and its managed installs               |
 
 The [CLI reference](docs/cli.md) covers importing local skills, configuring defaults, and installing from a specific GitHub commit. See [project scope](docs/scope.md) for per-project installs.
 
-Starting with v0.3.8, Skillbox checks for conflicting folders and local edits before replacing managed copies. See [storage and upgrades](docs/storage.md) for how it handles older installs.
+**Upgrading from 0.3.x?** Use `skillbox update --all` for bulk updates. Bare `update` stops without changing anything. See [CLI changes](docs/cli.md#upgrading-from-03x) and [how Skillbox protects existing files](docs/storage.md).
 
 ## Supported agents
 

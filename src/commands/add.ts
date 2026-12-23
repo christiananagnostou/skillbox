@@ -17,12 +17,16 @@ export function registerAdd(program: Command): void {
     .option("--name <name>", "Override skill name")
     .option("--global", "Install to user scope")
     .option("--agents <list>", "Comma-separated agents (defaults to configured agents)")
-    .option("--skill <skill>", "Select a skill (repeatable, defaults to all in the repo)", collect)
+    .option("--skill <skill>", "Select a repository skill by name (repeatable)", collect)
+    .option("--all", "Install all skills in the repository")
     .option("--list", "List repository skill names without installing")
     .option("--json", "JSON output")
     .action(async (url, options) => {
       try {
-        if (options.list || options.skill || isRepoUrl(url)) {
+        if ([options.list, options.skill, options.all].filter(Boolean).length > 1) {
+          throw new Error("Choose one of --list, --skill, or --all.");
+        }
+        if (options.list || options.skill || options.all || isRepoUrl(url)) {
           await handleRepoInstall(url, options);
           return;
         }
@@ -48,9 +52,7 @@ export function registerAdd(program: Command): void {
         }
 
         if (!parsed.description) {
-          throw new Error(
-            "Skill frontmatter missing description. Convert the source into a valid skill."
-          );
+          throw new Error("Skill frontmatter missing description. Check the SKILL.md source.");
         }
 
         const metadata = buildMetadata(parsed, { type: "url", url }, skillName);

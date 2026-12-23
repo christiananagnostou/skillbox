@@ -13,6 +13,6 @@ jobs:
           node-version: lts/*
           registry-url: https://registry.npmjs.org
           cache: npm
-      - run: npm install
-      - run: npm run build
+      - run: npm ci --ignore-scripts
+      - run: npm run test:ci
       - run: npm publish --dry-run

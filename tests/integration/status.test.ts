@@ -100,8 +100,7 @@ describe("Git status and updates", () => {
   it("explains check coverage and suggests reviewing an individual update", async () => {
     await runCliSuccess(["add", "demo/bundle"]);
     const { stdout } = await runCliSuccess(["status"], { env: { SKILLBOX_TEST_REVISION: "2" } });
-    expect(stdout).toContain("SKILL.md only");
-    expect(stdout).toContain("skillbox update <name>");
+    expect(stdout).toContain("skillbox update <name> --dry-run");
     expect(stdout).not.toContain("'skillbox update'");
     const { json } = await runCliSuccess(["show", "named-skill", "--json"]);
     expect(json).toMatchObject({ data: { content: expect.not.stringContaining("Updated") } });
@@ -157,7 +156,7 @@ describe("Git status and updates", () => {
     await runCliSuccess(["add", "demo/bundle"]);
     const file = path.join(testEnv.skillsDir, "named-skill", "SKILL.md");
     const previous = await fs.readFile(file);
-    const result = await runCli(["update", "--json"], {
+    const result = await runCli(["update", "--all", "--json"], {
       env: { SKILLBOX_TEST_REVISION: "2", SKILLBOX_TEST_MISSING_FILE: "example.txt" },
     });
     expect(result.exitCode).toBe(1);

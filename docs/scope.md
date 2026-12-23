@@ -8,7 +8,7 @@ Use `--agents claude,codex` to select agents. Each agent gets its own [install p
 
 Each name has one canonical directory at `~/.config/skillbox/skills/<name>/`. Adding the same source to another project reuses the installed version. Choose a different `--name` to keep a second source or an independent copy.
 
-- `update --project <path>` selects skills recorded in that project and refreshes their canonical files. All symlinks to those files see the change immediately. Only copies selected by the command are refreshed.
+- `update --all --project <path>` selects skills recorded in that project and refreshes their canonical files. All symlinks to those files see the change immediately. Only copies selected by the command are refreshed.
 - `project sync <path>` restores missing managed installs and refreshes unchanged managed copies. It skips disabled skills and original folders discovered by import.
 - `remove <name> --project <path>` removes only that project's managed installs. Other projects and the canonical store stay in place.
 - `disable <name>` and `enable <name>` apply across scopes.

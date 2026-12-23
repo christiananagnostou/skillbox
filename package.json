@@ -1,7 +1,7 @@
 {
   "name": "skillbox",
-  "version": "0.3.8",
-  "description": "Local-first, agent-agnostic skills manager",
+  "version": "0.4.0",
+  "description": "Manage coding agent skills locally and preview updates before installing them",
   "homepage": "https://github.com/christiananagnostou/skillbox",
   "bugs": {
     "url": "https://github.com/christiananagnostou/skillbox/issues"
@@ -10,7 +10,7 @@
   "author": "Christian Anagnostou",
   "repository": {
     "type": "git",
-    "url": "https://github.com/christiananagnostou/skillbox.git"
+    "url": "git+https://github.com/christiananagnostou/skillbox.git"
   },
   "bin": {
     "skillbox": "dist/cli.js"

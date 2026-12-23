@@ -10,7 +10,12 @@ import {
   startSpinner,
   stopSpinner,
 } from "../lib/output.js";
-import { fetchRepoFile, listRepoSkills, writeRepoExtras } from "../lib/repo-skills.js";
+import {
+  fetchSourceMarkdown,
+  listRepoSkills,
+  repoFiles,
+  writeRepoExtras,
+} from "../lib/repo-skills.js";
 import { buildMetadata, parseSkillMarkdown } from "../lib/skill-parser.js";
 import type { SkillSource } from "../lib/types.js";
 
@@ -20,6 +25,7 @@ export type RepoAddOptions = {
   agents?: string;
   json?: boolean;
   list?: boolean;
+  all?: boolean;
   skill?: string[];
 };
 
@@ -55,6 +61,17 @@ export async function handleRepoInstall(input: string, options: RepoAddOptions):
   }
 
   const selected = options.skill ?? [];
+  if (!selected.length && !options.all && skills.length > 1) {
+    handleCommandError(
+      options,
+      "add",
+      new Error(
+        `Found ${skills.length} skills. Inspect them with --list, select --skill <name>, or install all with --all.`
+      ),
+      { repo, skills: skillNames }
+    );
+    return;
+  }
   if (selected.some((name) => !skillNames.includes(name))) {
     throw new Error("No matching skills found. Use --list to see available skills.");
   }
@@ -81,21 +98,20 @@ export async function handleRepoInstall(input: string, options: RepoAddOptions):
     const name = options.name ?? skill.name;
     if (!options.json) startSpinner(`${name} (${i + 1}/${total})`);
     try {
-      const markdown =
-        skill.markdown ??
-        (await fetchRepoFile(ref, [ref.path, skill.skillFile].filter(Boolean).join("/")));
-      const parsed = parseSkillMarkdown(markdown);
-      if (!parsed.description) throw new Error("Skill frontmatter missing description.");
       const source: SkillSource = {
         type: "git",
         repo,
         ref: ref.ref,
         path: [ref.path, skill.path].filter(Boolean).join("/") || undefined,
       };
+      const files = repoFiles(source, tree);
+      const markdown = skill.markdown ?? (await fetchSourceMarkdown(source, files));
+      const parsed = parseSkillMarkdown(markdown);
+      if (!parsed.description) throw new Error("Skill frontmatter missing description.");
       const metadata = buildMetadata(parsed, source, name);
       const existing = index.skills.some((entry) => entry.name === name);
       await addSkill(index, metadata, markdown, options, (directory) =>
-        writeRepoExtras(source, directory, tree)
+        writeRepoExtras(source, directory, files)
       );
       if (existing) summary.linked.push(name);
       else summary.installed.push(name);

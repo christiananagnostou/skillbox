@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fetchResponse, fetchText } from "./fetcher.js";
@@ -13,10 +14,11 @@ export type RepoSkill = {
   markdown?: string;
 };
 
-type TreeEntry = {
+export type TreeEntry = {
   path: string;
-  type: "blob" | "tree";
-  mode?: string;
+  type: "blob" | "tree" | "commit";
+  mode: string;
+  sha: string;
 };
 
 type TreeResponse = {
@@ -96,6 +98,48 @@ async function getTree(ref: RepoRef): Promise<TreeEntry[]> {
   return result.tree;
 }
 
+// Share a single file listing across skills from the same repository and ref for this command.
+export function createTreeLoader(): (ref: RepoRef) => Promise<TreeEntry[]> {
+  const cache = new Map<string, Promise<TreeEntry[]>>();
+  return (ref) => {
+    const key = buildTreeUrl(ref);
+    const request = cache.get(key) ?? getTree(ref);
+    cache.set(key, request);
+    return request;
+  };
+}
+
+// GitHub identifies blobs by Git's object ID. This is a file comparison, not authentication.
+export function gitBlobId(bytes: Uint8Array): string {
+  return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+}
+
+export function repoFiles(source: SkillSource, tree: TreeEntry[]): TreeEntry[] {
+  const prefix = source.path ? source.path.replace(/\/$/, "") + "/" : "";
+  // Each SKILL.md owns its directory. Selecting a parent must not install a nested skill.
+  const nested = tree
+    .filter(
+      ({ path }) => path.startsWith(prefix) && path.slice(prefix.length).endsWith("/SKILL.md")
+    )
+    .map((entry) => path.posix.dirname(entry.path) + "/");
+  const files: TreeEntry[] = [];
+  for (const entry of tree) {
+    if (entry.type === "tree" || !entry.path.startsWith(prefix)) continue;
+    const relative = entry.path.slice(prefix.length);
+    if (relative.toLowerCase() === "skill.json") continue;
+    if (nested.some((directory) => entry.path.startsWith(directory))) continue;
+    for (const part of relative.split("/")) assertSkillName(part);
+    if (entry.type !== "blob" || !["100644", "100755"].includes(entry.mode) || !entry.sha) {
+      throw new Error(`Unsupported repository entry: ${entry.path}. Expected a regular file.`);
+    }
+    files.push({ ...entry, path: relative });
+  }
+  if (!files.some((file) => file.path === "SKILL.md")) {
+    throw new Error("SKILL.md missing from repository tree.");
+  }
+  return files;
+}
+
 export async function listRepoSkills(
   input: string
 ): Promise<{ ref: RepoRef; skills: RepoSkill[]; tree: TreeEntry[] }> {
@@ -118,14 +162,28 @@ export async function listRepoSkills(
   if (!skills.length) throw new Error("No skills found in repository.");
   const root = skills.find((skill) => !skill.path && !ref.path);
   if (root) {
-    root.markdown = await fetchRepoFile(ref, "SKILL.md");
+    const entry = tree.find((file) => file.path === "SKILL.md");
+    if (!entry) throw new Error("Missing root SKILL.md");
+    root.markdown = await fetchRepoFile(ref, entry);
     root.name = parseSkillMarkdown(root.markdown).name || ref.repo;
   }
   return { ref, skills, tree };
 }
 
-export async function fetchRepoFile(ref: RepoRef, filePath: string): Promise<string> {
-  return fetchText(buildRawUrl(ref, filePath));
+async function fetchRepoBytes(ref: RepoRef, file: TreeEntry): Promise<Uint8Array> {
+  const filePath = [ref.path, file.path].filter(Boolean).join("/");
+  const response = await fetchResponse(buildRawUrl(ref, filePath));
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (gitBlobId(bytes) !== file.sha) {
+    throw new Error(
+      `Downloaded file differs from the repository listing: ${filePath}. Retry the check.`
+    );
+  }
+  return bytes;
+}
+
+export async function fetchRepoFile(ref: RepoRef, file: TreeEntry): Promise<string> {
+  return new TextDecoder("utf-8", { fatal: true }).decode(await fetchRepoBytes(ref, file));
 }
 
 export function gitRef(source: SkillSource): RepoRef {
@@ -133,39 +191,40 @@ export function gitRef(source: SkillSource): RepoRef {
   const parts = source.repo.split("/");
   if (parts.length !== 2 || !parts.every(Boolean))
     throw new Error(`Invalid git repo ref: ${source.repo}`);
-  return { owner: parts[0], repo: parts[1], ref: source.ref ?? "main" };
+  return {
+    owner: parts[0],
+    repo: parts[1],
+    ref: source.ref ?? "main",
+    path: source.path?.replace(/\/$/, ""),
+  };
 }
 
-export async function fetchSourceMarkdown(source: SkillSource): Promise<string> {
+export async function fetchSourceMarkdown(
+  source: SkillSource,
+  files: TreeEntry[]
+): Promise<string> {
   if (source.type === "url") {
     if (!source.url) throw new Error("Missing url on url-sourced skill");
     return fetchText(source.url);
   }
-  const ref = gitRef(source);
-  const prefix = source.path?.replace(/\/$/, "");
-  return fetchRepoFile(ref, prefix ? `${prefix}/SKILL.md` : "SKILL.md");
+  const markdown = files.find((file) => file.path === "SKILL.md");
+  if (!markdown) throw new Error("Missing SKILL.md");
+  return fetchRepoFile(gitRef(source), markdown);
 }
 
 // SKILL.md and Skillbox's own skill.json are written by storeSkill.
 export async function writeRepoExtras(
   source: SkillSource,
   directory: string,
-  tree?: TreeEntry[]
+  files: TreeEntry[]
 ): Promise<void> {
   const ref = gitRef(source);
-  const entries = tree ?? (await getTree(ref));
-  const prefix = source.path ? source.path.replace(/\/$/, "") + "/" : "";
-  if (!entries.some((e) => e.type === "blob" && e.path === prefix + "SKILL.md"))
-    throw new Error("SKILL.md missing from repository tree.");
-  for (const entry of entries) {
-    if (entry.type !== "blob" || !entry.path.startsWith(prefix)) continue;
-    const relative = entry.path.slice(prefix.length);
-    if (relative.toLowerCase() === "skill.json" || relative === "SKILL.md") continue;
-    for (const part of relative.split("/")) assertSkillName(part);
-    const target = path.join(directory, relative);
-    const response = await fetchResponse(buildRawUrl(ref, entry.path));
+  for (const entry of files) {
+    if (entry.path === "SKILL.md") continue;
+    const target = path.join(directory, entry.path);
+    const bytes = await fetchRepoBytes(ref, entry);
     await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, new Uint8Array(await response.arrayBuffer()), {
+    await fs.writeFile(target, bytes, {
       flag: "wx",
       mode: entry.mode === "100755" ? 0o755 : 0o644,
     });
