@@ -43,17 +43,22 @@ skillbox update skillbox --revision COMMIT_SHA
 
 **Review the instructions and scripts before installing or updating.** Your agent can follow those instructions and run commands with its permissions. Skillbox does not vet publishers, scan for malware, or sandbox your agent.
 
+## How do I undo a skill update?
+
+Run `skillbox rollback skillbox --dry-run` to see the saved version and affected paths. Run `skillbox rollback skillbox` to restore it offline. Substitute the name you installed. Skillbox keeps one previous version after a file-changing update and consumes it on restore. It checks the local files and managed copies before replacing them.
+
 ## Everyday commands
 
-| Command                   | What it does                                                   |
-| ------------------------- | -------------------------------------------------------------- |
-| `skillbox list`           | List skills on this machine                                    |
-| `skillbox show <name>`    | Read the installed instructions, source, and recorded targets  |
-| `skillbox status`         | Check for changes to instructions and supporting files         |
-| `skillbox update <name>`  | Refresh one skill after reviewing it with `--diff`             |
-| `skillbox disable <name>` | Remove managed links and copies while keeping the stored skill |
-| `skillbox enable <name>`  | Restore those links and copies                                 |
-| `skillbox remove <name>`  | Remove the stored skill and its managed installs               |
+| Command                    | What it does                                                   |
+| -------------------------- | -------------------------------------------------------------- |
+| `skillbox list`            | List skills on this machine                                    |
+| `skillbox show <name>`     | Read the installed instructions, source, and recorded targets  |
+| `skillbox status`          | Check for changes to instructions and supporting files         |
+| `skillbox update <name>`   | Refresh one skill after reviewing it with `--diff`             |
+| `skillbox rollback <name>` | Restore the previous local version across managed targets      |
+| `skillbox disable <name>`  | Remove managed links and copies while keeping the stored skill |
+| `skillbox enable <name>`   | Restore those links and copies                                 |
+| `skillbox remove <name>`   | Remove the stored skill and its managed installs               |
 
 The [CLI reference](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md) covers importing local skills, configuring defaults, and installing from a specific GitHub commit. See [project scope](https://github.com/christiananagnostou/skillbox/blob/main/docs/scope.md) for per-project installs.
 

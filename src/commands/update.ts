@@ -15,6 +15,7 @@ import {
 } from "../lib/output.js";
 import { resolveProjectPath } from "../lib/project-root.js";
 import { createTreeLoader, writeRepoExtras } from "../lib/repo-skills.js";
+import { checkPrevious, discardPrevious, previousVersion } from "../lib/rollback.js";
 import { buildMetadata, parseSkillMarkdown } from "../lib/skill-parser.js";
 import { backupLegacySkill, storeSkill } from "../lib/skill-store.js";
 import { groupAndSort, sortByName } from "../lib/source-grouping.js";
@@ -33,6 +34,7 @@ type UpdateResult = {
   diff?: string;
   error?: string;
   backup?: string;
+  rollbackAvailable?: boolean;
 };
 
 type SourceGroup = {
@@ -115,6 +117,7 @@ async function updateSkill(
     diff,
   };
   if (!outdated && !targets.length) return { ...result, status: "unchanged" };
+  if (outdated) await checkPrevious(name, skill.previous);
   if (dryRun) return { ...result, status: "would-update" };
 
   let backup: string | undefined;
@@ -132,11 +135,12 @@ async function updateSkill(
       source.type === "git" ? (dir) => writeRepoExtras(source, dir, files) : undefined,
       previous
     );
+    skill.previous = previousVersion(skill, previous);
     Object.assign(skill, updated);
   }
   await syncInstalls(skill, checked);
   skill.lastSync = new Date().toISOString();
-  return { ...result, status: "updated", backup };
+  return { ...result, status: "updated", backup, rollbackAvailable: Boolean(skill.previous) };
 }
 
 function printUpdate(result: UpdateResult, dryRun: boolean): void {
@@ -159,6 +163,7 @@ function printUpdate(result: UpdateResult, dryRun: boolean): void {
     }
   }
   if (result.diff) printInfo("\n" + result.diff);
+  if (result.rollbackAvailable) printInfo(`    Undo with skillbox rollback ${result.name}`);
   if (result.backup) printInfo(`    Legacy files saved to ${result.backup}`);
 }
 
@@ -216,6 +221,7 @@ export function registerUpdate(program: Command): void {
             continue;
           }
           if (human) startSpinner(`${skill.name} (${i + 1}/${targets.length})`);
+          const prior = skill.previous;
           const before = JSON.stringify(skill);
           try {
             const result = await updateSkill(
@@ -233,7 +239,10 @@ export function registerUpdate(program: Command): void {
             if (human) printFailure(skill.name, message);
           }
           // Save each completed replacement, even if a subsequent copy failed.
-          if (!dryRun && before !== JSON.stringify(skill)) await saveIndex(sortIndex(index));
+          if (!dryRun && before !== JSON.stringify(skill)) {
+            await saveIndex(sortIndex(index));
+            if (prior && prior !== skill.previous) await discardPrevious(skill.name, prior);
+          }
         }
         stopSpinner();
 

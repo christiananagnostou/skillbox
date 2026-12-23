@@ -9,7 +9,7 @@ import {
   type VisitFile,
   writeDirectory,
 } from "./managed-files.js";
-import { assertSkillName, skillboxRoot, skillboxSkillsDir } from "./paths.js";
+import { assertSkillName, rollbackPath, skillboxRoot, skillboxSkillsDir } from "./paths.js";
 import { buildMetadata, parseSkillMarkdown } from "./skill-parser.js";
 import type { IndexedSkill, SkillMetadata, SkillIndex } from "./types.js";
 
@@ -97,7 +97,8 @@ export async function storeSkill(
       );
       await writeExtras?.(directory);
     },
-    previousChecksum
+    previousChecksum,
+    previousChecksum ? rollbackPath(name, previousChecksum) : undefined
   );
   return { name, source, checksum, updatedAt, treeChecksum: digest };
 }

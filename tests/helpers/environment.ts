@@ -87,6 +87,7 @@ export class TestEnvironment {
   }
 
   async reset(): Promise<void> {
+    await fs.rm(path.join(this.configDir, "rollback"), { recursive: true, force: true });
     // Clear skills directory
     const skillEntries = await fs.readdir(this.skillsDir).catch(() => []);
     for (const entry of skillEntries) {

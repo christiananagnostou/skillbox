@@ -80,6 +80,7 @@ repository("demo/partial", {
 });
 
 globalThis.fetch = async (url) => {
+  if (process.env.SKILLBOX_TEST_OFFLINE) throw new Error("Unexpected network request");
   const value = responses.get(String(url));
   if (
     value == null ||
