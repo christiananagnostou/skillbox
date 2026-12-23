@@ -23,6 +23,28 @@ During initial setup, Skillbox saves the agents it detects in `~/.config/skillbo
 - `--agents claude,codex` selects the agents for an install. Without it, Skillbox uses the configured agents.
 - Skillbox uses [symlinks on macOS and Linux and copies on Windows](storage.md) by default.
 
+## Install your first skill
+
+Try the [Skillbox guide](../skills/skillbox/SKILL.md) with Codex. Preview the files and destination first. These examples use Bash or Zsh.
+
+```bash
+skillbox add --dry-run --agents codex \
+  christiananagnostou/skillbox
+```
+
+Follow the **Review** link to read the files at that commit. Check **Target** before installing. Codex uses `~/.agents/skills/` by default, which [other agents can read](paths.md). To choose another agent, replace `codex` in both commands.
+
+Replace `COMMIT_SHA` with the full **Commit** value from the preview to install exactly what you reviewed.
+
+```bash
+skillbox add --agents codex \
+  --revision COMMIT_SHA \
+  christiananagnostou/skillbox
+skillbox show skillbox
+```
+
+For another repository, use `skillbox add owner/repo --list` to see its skills. If it has more than one, use `--skill NAME` to select one.
+
 ## Reviewing sources
 
 Check the full repository owner and name or the URL, then review the instructions and any scripts at the source before installing or updating. `--list` shows names only. A branch can change between review and installation. For a specific GitHub revision, use a folder URL of the form `https://github.com/owner/repo/tree/<commit>/skills/<name>`. Future checks and updates will use that same revision.

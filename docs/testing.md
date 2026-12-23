@@ -18,7 +18,7 @@ The package check installs the npm tarball in a temporary directory and runs com
 
 ## README example
 
-The [README illustration](../README.md) uses an excerpt from the CLI with a simulated GitHub repository. Only `scripts/log.sh` changes. The new command omits merge commits. Run this POSIX shell example after `npm run build` to see the source, commit and full target path alongside the diff.
+The [README diff](../README.md#review-an-update) shows two lines from a simulated GitHub update. Only `scripts/log.sh` changes. The new command omits merge commits. Run this POSIX shell example after `npm run build` to see the source, commit and full target path alongside the diff.
 
 ```bash
 (
@@ -93,5 +93,5 @@ Expect an outdated skill, three previewed file changes, one update, then no pend
 
 - [Selection and previews](../tests/integration/preview.test.ts) cover explicit bulk actions, nested skills, changed supporting files, incomplete downloads, and project scope. Test both copy and symlink modes when changing sync.
 - [Integration tests](../tests/integration/) cover direct URLs, local import, agent filters, first-run configuration, project overrides, conflict handling, legacy backups, and partial failures. Keep JSON errors machine-readable and check exit codes.
-- For a live check, use a disposable home and project. Run the [quick start](../README.md#get-started) against an inspected source. Check the stored source and selected agent paths, then preview an update. Never use personal skill folders for removal tests.
+- For a live check, use a disposable home and project. Follow [Install your first skill](cli.md#install-your-first-skill). Check the stored source and selected agent paths, then preview an update. Never use personal skill folders for removal tests.
 - Before releasing, install the result of `npm pack` under a temporary prefix and repeat the smoke test using its `node_modules/.bin/skillbox` executable.

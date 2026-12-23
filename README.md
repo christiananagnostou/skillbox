@@ -1,69 +1,45 @@
-# Skillbox
+# ![Skillbox](https://raw.githubusercontent.com/christiananagnostou/skillbox/main/docs/images/skillbox.webp)
 
-**A local CLI for managing agent skills.** Preview installs, review script changes, and roll back offline.
-
-[![npm version](https://img.shields.io/npm/v/skillbox.svg)](https://www.npmjs.com/package/skillbox)
-[![CI](https://github.com/christiananagnostou/skillbox/actions/workflows/ci.yml/badge.svg)](https://github.com/christiananagnostou/skillbox/actions/workflows/ci.yml)
-[![License MIT](https://img.shields.io/badge/license-MIT-7567d8.svg)](https://github.com/christiananagnostou/skillbox/blob/main/LICENSE)
-
-[![Skillbox update preview. The changelog script adds --no-merges to git log. No files change during review.](https://raw.githubusercontent.com/christiananagnostou/skillbox/main/docs/images/skillbox-diff.svg)](https://github.com/christiananagnostou/skillbox/blob/main/docs/testing.md#readme-example)
-
-One local `SKILL.md` library for **Claude Code, Codex, Cursor, OpenCode, Amp, and Antigravity**. Install directly from GitHub or a Markdown URL. You control updates. No central skill registry or background updater.
+**Skillbox is a local CLI for managing agent skills.** Share one `SKILL.md` library across Claude Code, Codex, Cursor, OpenCode, Amp, and Antigravity. You control when skills update.
 
 ## Get started
 
-Install the [CLI](https://www.npmjs.com/package/skillbox) with Node.js 22.12 or later.
+With Node.js 22.12 or later, install [Skillbox](https://www.npmjs.com/package/skillbox) and see which skills you already have.
 
-```bash
+```sh
 npm install -g skillbox
+skillbox list
 ```
 
-**Preview the [Skillbox guide](https://github.com/christiananagnostou/skillbox/blob/main/skills/skillbox/SKILL.md) for Codex.** These examples use Bash or Zsh.
-
-```bash
-skillbox add --dry-run --agents codex \
-  christiananagnostou/skillbox
-```
-
-Follow the **Review** link to read the files. Check the target path. Codex uses `~/.agents/skills/` by default, which [other agents can read](https://github.com/christiananagnostou/skillbox/blob/main/docs/paths.md). To install exactly what you reviewed, replace `COMMIT_SHA` with the full commit from the preview.
-
-```bash
-skillbox add --agents codex \
-  --revision COMMIT_SHA \
-  christiananagnostou/skillbox
-skillbox show skillbox
-```
-
-Trying another repository? Run `skillbox add owner/repo --list` to see its skills. Use `--skill NAME` to pick one.
-
-> **Does Skillbox run downloaded scripts?** No. Your agent can run them with its own permissions. Review instructions and scripts before installing. Skillbox does not vet publishers or sandbox your agent.
+No skills yet? [Install your first skill](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md#install-your-first-skill) from GitHub.
 
 ## Review an update
 
-A script can change even when `SKILL.md` stays the same. Use `--diff` to review changes without writing files.
+A script can change even when `SKILL.md` stays the same. Here’s a preview for a skill named `changelog`.
 
-```bash
-skillbox status
-skillbox update skillbox --diff
+```sh
+skillbox update changelog --diff
 ```
 
-| Task                                 | Command                                          |
-| ------------------------------------ | ------------------------------------------------ |
-| See installed skills and sources     | `skillbox list`                                  |
-| Apply a reviewed GitHub commit       | `skillbox update skillbox --revision COMMIT_SHA` |
-| Restore the previous version offline | `skillbox rollback skillbox`                     |
-| Disable without deleting             | `skillbox disable skillbox`                      |
-| Restore access                       | `skillbox enable skillbox`                       |
-
-Try these commands with any installed skill name. Skillbox keeps one library in `~/.config/skillbox/skills/`. When an update changes files, it saves one previous version. Rollback restores it once across all managed targets.
-
-## For agents and scripts
-
-```bash
-skillbox list --json
-skillbox update skillbox --diff --json
+```diff
+-git log --oneline
++git log --oneline --no-merges
 ```
 
-Check `ok` before reading `data`. Errors return a nonzero exit code and `error.message`. See the [JSON reference](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md#json-output) and [agent guide](https://github.com/christiananagnostou/skillbox/blob/main/skills/skillbox/SKILL.md).
+The new script skips merge commits. [Try this example](https://github.com/christiananagnostou/skillbox/blob/main/docs/testing.md#readme-example) or substitute a skill from your list. The preview leaves your files untouched.
 
-[CLI reference](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md) · [Project installs](https://github.com/christiananagnostou/skillbox/blob/main/docs/scope.md) · [Local storage](https://github.com/christiananagnostou/skillbox/blob/main/docs/storage.md) · [Upgrading](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md#upgrading-to-10) · [Verify npm](https://github.com/christiananagnostou/skillbox/blob/main/docs/distribution.md) · [Development](https://github.com/christiananagnostou/skillbox/blob/main/docs/testing.md)
+| Task                     | Command                       |
+| ------------------------ | ----------------------------- |
+| Check for updates        | `skillbox status`             |
+| Read the installed skill | `skillbox show changelog`     |
+| Undo an update offline   | `skillbox rollback changelog` |
+| Disable a skill          | `skillbox disable changelog`  |
+| Enable it again          | `skillbox enable changelog`   |
+
+Skillbox downloads files directly from the source. It never runs a skill’s scripts. Your agent can, so [review the files](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md#reviewing-sources) before installing or updating.
+
+## For agents
+
+Use `skillbox list --json` in scripts. Check `ok` before reading `data`. See the [agent guide](https://github.com/christiananagnostou/skillbox/blob/main/skills/skillbox/SKILL.md) and [JSON reference](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md#json-output).
+
+[Commands](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md) · [Agent paths](https://github.com/christiananagnostou/skillbox/blob/main/docs/paths.md) · [Storage](https://github.com/christiananagnostou/skillbox/blob/main/docs/storage.md) · [Verify npm](https://github.com/christiananagnostou/skillbox/blob/main/docs/distribution.md) · [Development](https://github.com/christiananagnostou/skillbox/blob/main/docs/testing.md) · [MIT](https://github.com/christiananagnostou/skillbox/blob/main/LICENSE)
