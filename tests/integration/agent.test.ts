@@ -9,7 +9,9 @@ describe("agent command", () => {
     expect(result.stdout).toContain("skillbox");
     expect(result.stdout).toContain("list");
     expect(result.stdout).toContain("status");
-    expect(result.stdout).toContain("update");
+    expect(result.stdout).toContain("skillbox update <name> --json");
+    expect(result.stdout).toContain("--skill <name> --agents <agent>");
+    expect(result.stdout).not.toContain("skillbox convert");
   });
 
   it("returns snippet with --json", async () => {

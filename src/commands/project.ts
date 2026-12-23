@@ -1,34 +1,29 @@
-import type { Command } from "commander";
 import path from "node:path";
-import { allAgents, getProjectPathsForAgents } from "../lib/agents.js";
+import type { Command } from "commander";
+import { allAgents, isAgentId } from "../lib/agents.js";
 import { handleCommandError } from "../lib/command.js";
 import { discoverSkills } from "../lib/discovery.js";
 import { collect } from "../lib/fs-utils.js";
 import { loadIndex, saveIndex, sortIndex, upsertSkill } from "../lib/index.js";
-import { collectProjectSkills, getProjectInstallPaths, getProjectSkills } from "../lib/installs.js";
+import { collectProjectSkills, getProjectSkills, isProjectInstall } from "../lib/installs.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
+import { buildProjectAgentPaths, resolveAgentPath } from "../lib/project-paths.js";
+import { resolveProjectPath } from "../lib/project-root.js";
 import { loadProjects, saveProjects, upsertProject } from "../lib/projects.js";
 import { importSkillFromDir } from "../lib/skill-store.js";
-import { copySkillToInstallPaths } from "../lib/sync.js";
-
-function getProjectSkillPaths(projectRoot: string): string[] {
-  const agentPaths = getProjectPathsForAgents(projectRoot, allAgents);
-  const seen = new Set<string>();
-
-  // Add generic skills/ directory
-  seen.add(path.join(projectRoot, "skills"));
-
-  // Add all agent-specific project paths
-  for (const { path: agentPath } of agentPaths) {
-    seen.add(agentPath);
-  }
-
-  return Array.from(seen);
-}
+import { checkInstalls, syncInstalls } from "../lib/sync.js";
 
 async function discoverProjectSkills(projectRoot: string): Promise<string[]> {
-  const skillPaths = getProjectSkillPaths(projectRoot);
-  const discovered = await discoverSkills(skillPaths);
+  const registry = await loadProjects();
+  const paths = buildProjectAgentPaths(
+    projectRoot,
+    registry.projects.find((project) => project.root === projectRoot)
+  );
+  const roots = new Map<string, string>([[path.join(projectRoot, "skills"), "project"]]);
+  for (const agent of allAgents) {
+    for (const root of paths[agent].project) roots.set(root, agent);
+  }
+  const discovered = await discoverSkills([...roots.keys()]);
 
   if (discovered.length === 0) {
     return [];
@@ -38,38 +33,42 @@ async function discoverProjectSkills(projectRoot: string): Promise<string[]> {
   const imported: string[] = [];
 
   for (const skill of discovered) {
-    const data = await importSkillFromDir(skill.skillFile);
+    if (index.skills.some((entry) => entry.name === skill.name)) continue;
+    const data = await importSkillFromDir(skill.skillFile, index, true);
     if (!data) {
       continue;
     }
 
     const updated = upsertSkill(index, {
-      name: data.name,
-      source: { type: "local" },
-      checksum: data.checksum,
-      updatedAt: data.updatedAt,
-      installs: [{ scope: "project", agent: "claude", path: skill.skillDir, projectRoot }],
+      ...data,
+      installs: [
+        {
+          scope: "project",
+          agent: roots.get(path.dirname(skill.skillDir)) ?? "project",
+          path: skill.skillDir,
+          projectRoot,
+          mode: "external",
+        },
+      ],
     });
     index.skills = updated.skills;
     imported.push(data.name);
-  }
-
-  if (imported.length > 0) {
     await saveIndex(sortIndex(index));
   }
 
   return imported;
 }
 
-function parseAgentPaths(entries: string[]): Record<string, string[]> {
+function parseAgentPaths(root: string, entries: string[]): Record<string, string[]> {
   const overrides: Record<string, string[]> = {};
   for (const entry of entries) {
-    const [agent, pathValue] = entry.split("=");
-    if (!agent || !pathValue) {
-      continue;
+    const [agent, ...parts] = entry.split("=");
+    const pathValue = parts.join("=");
+    if (!isAgentId(agent) || !pathValue) {
+      throw new Error(`Invalid --agent-path: ${entry}. Use agent=path.`);
     }
     const existing = overrides[agent] ?? [];
-    overrides[agent] = [...existing, pathValue];
+    overrides[agent] = [...existing, resolveAgentPath(root, pathValue)];
   }
   return overrides;
 }
@@ -85,10 +84,10 @@ export function registerProject(program: Command): void {
     .option("--json", "JSON output")
     .action(async (inputPath, options) => {
       try {
-        const resolved = path.resolve(inputPath);
+        const resolved = await resolveProjectPath(inputPath);
         const index = await loadProjects();
         const updated = upsertProject(index, resolved);
-        const overrides = parseAgentPaths(options.agentPath ?? []);
+        const overrides = parseAgentPaths(resolved, options.agentPath ?? []);
 
         const merged = {
           ...updated,
@@ -166,7 +165,7 @@ export function registerProject(program: Command): void {
     .action(async (inputPath, options) => {
       const projectsIndex = await loadProjects();
       const skillIndex = await loadIndex();
-      const resolved = path.resolve(inputPath);
+      const resolved = await resolveProjectPath(inputPath);
       const proj = projectsIndex.projects.find((entry) => entry.root === resolved);
 
       if (!proj) {
@@ -216,31 +215,34 @@ export function registerProject(program: Command): void {
     .option("--json", "JSON output")
     .action(async (inputPath, options) => {
       const skillIndex = await loadIndex();
-      const resolved = path.resolve(inputPath);
-      const installPaths = getProjectInstallPaths(skillIndex.skills, resolved);
-
-      if (installPaths.size === 0) {
-        handleCommandError(
-          options,
-          "project sync",
-          new Error(`No skills recorded for project: ${resolved}`)
+      const resolved = await resolveProjectPath(inputPath);
+      const skills = getProjectSkills(skillIndex.skills, resolved);
+      if (!skills.length) throw new Error(`No skills recorded for project: ${resolved}`);
+      const synced: string[] = [];
+      const skipped: string[] = [];
+      for (const skill of skillIndex.skills) {
+        if (!skills.includes(skill.name)) continue;
+        const installs = (skill.installs ?? []).filter(
+          (i) => isProjectInstall(i) && i.projectRoot === resolved && i.mode !== "external"
         );
-        return;
-      }
-
-      for (const [skillName, paths] of installPaths.entries()) {
-        await copySkillToInstallPaths(skillName, paths);
+        if (skill.disabled || !installs.length) {
+          skipped.push(skill.name);
+          continue;
+        }
+        await syncInstalls(skill, await checkInstalls(skill.name, installs));
+        await saveIndex(skillIndex);
+        synced.push(skill.name);
       }
 
       if (isJsonEnabled(options)) {
         printJson({
           ok: true,
           command: "project sync",
-          data: { root: resolved, skills: Array.from(installPaths.keys()).sort() },
+          data: { root: resolved, skills, synced, skipped },
         });
         return;
       }
 
-      printInfo(`Synced ${installPaths.size} skill(s) for ${resolved}`);
+      printInfo(`Synced ${synced.length} skill(s) for ${resolved} (${skipped.length} skipped)`);
     });
 }

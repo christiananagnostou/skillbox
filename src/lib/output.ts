@@ -38,10 +38,9 @@ export function startSpinner(message: string): void {
 }
 
 export function stopSpinner(): void {
-  if (spinnerInterval) {
-    clearInterval(spinnerInterval);
-    spinnerInterval = null;
-  }
+  if (!spinnerInterval) return;
+  clearInterval(spinnerInterval);
+  spinnerInterval = null;
   if (isTTY) {
     process.stdout.write(`\r\x1b[K`);
   }

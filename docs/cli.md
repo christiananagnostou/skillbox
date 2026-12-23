@@ -1,56 +1,41 @@
-# Skillbox CLI Reference (Agent-Friendly)
+# Skillbox CLI reference
 
-This document defines the CLI surface for Skillbox. Commands are designed to be deterministic and easy for agents to use. All commands support --json for machine-readable output.
+Run `skillbox --help` for the command list and `skillbox <command> --help` for options. Use `--json` in scripts and check [the result](#json-output) before continuing.
 
-## Global Flags
+## Defaults
 
-- --json: Output structured JSON for agent consumption.
-- --global: Apply to user scope instead of project scope.
-- --agents <list>: Comma-separated list of agents to target.
+On first run, Skillbox saves the agents it detects in `~/.config/skillbox/config.json`. Use `skillbox config get` to see the current settings. If no agents were detected, specify `--agents` when installing.
 
-## Config
+- Installs use [user scope](scope.md) by default. `--global` overrides a project default for one install.
+- `--agents claude,codex` selects the agents for an install. Without it, Skillbox uses the configured agents.
+- Skillbox uses [symlinks on macOS and Linux and copies on Windows](storage.md) by default.
 
-Skillbox uses `~/.config/skillbox/config.json` to store defaults.
+## Reviewing sources
 
-Defaults:
+Check the full repository owner and name or the URL, then review the instructions and any scripts at the source before installing or updating. `--list` shows names only. A branch can change between review and installation. For a specific GitHub revision, use a folder URL of the form `https://github.com/owner/repo/tree/<commit>/skills/<name>`. Future checks and updates will use that same revision.
 
-- defaultScope: user
-- defaultAgents: [] (all agents)
-- installMode: symlink (macOS/Linux) or copy (Windows) via `skillbox config set --install-mode <mode>`
-
-## Onboarding
-
-On first run, Skillbox detects installed agents and prompts for confirmation. Run `skillbox config set --add-agent <agent>` to add more later.
-
-## Golden Workflow (Agent-Friendly)
-
-1. List skills
-   - skillbox list --json
-2. Check for outdated skills
-   - skillbox status --json
-3. Update a skill
-   - skillbox update <name> --json
+Remote installs, repository listings, checks, and updates contact the source. For GitHub API and raw file requests, Skillbox can authenticate using `GITHUB_TOKEN`, `GH_TOKEN`, or the GitHub CLI. Source locations are saved locally, so keep credentials out of URLs.
 
 ## Commands
 
 ### skillbox add <url>
 
-Install a skill from a URL and sync it to agent folders.
+Install a single Markdown file from a direct URL and sync it to agent folders. Use a GitHub repository or folder URL for skills with supporting files.
 
 Examples:
 
 - skillbox add https://example.com/skill/SKILL.md
 - skillbox add https://example.com/skill/SKILL.md --name my-skill
-- skillbox add https://example.com/skill/ --name my-skill --agents claude,cursor
+- skillbox add https://example.com/skill/SKILL.md --name my-skill --agents claude,cursor
 - skillbox add https://example.com/skill/SKILL.md --global
 
 Behavior:
 
-- Validates that the URL points to a valid skill.
+- Checks the skill’s name and description. These checks do not establish trust in its contents.
 - If name cannot be inferred, requires --name.
 - Generates skill.json in canonical store.
 - Syncs to default agent targets unless --agents is provided.
-- Defaults to project scope unless --global is passed.
+- Defaults to user scope. Set `skillbox config set --default-scope project` to target projects.
 
 ### skillbox add <repo>
 
@@ -60,20 +45,21 @@ Examples:
 
 - skillbox add owner/repo --list
 - skillbox add https://github.com/org/repo --list
-- skillbox add owner/repo --skill linting
+- skillbox add owner/repo --skill linting --agents codex
 - skillbox add https://github.com/org/repo/tree/main/skills/frontend-design
 
 Behavior:
 
 - Uses the GitHub tree API to discover skills.
+- A top-level `SKILL.md` uses its frontmatter name or the repository name. Use that name with `--skill`. An explicit `--name` overrides the installation name for a single selected skill.
+- Re-adding the same source reuses its installed version. A different source requires another name. See [upgrading existing installs](storage.md).
 - Installs all discovered skills by default, or use --skill to select specific ones.
-- Downloads the full skill directory into the canonical store (not just SKILL.md).
+- Downloads supporting files from the skill directory, including scripts. For a top-level skill this can include files from the entire repository. Skillbox writes its own `skill.json`.
 - Tracks repo metadata so `skillbox update` refreshes from the repo.
-- Note: GitHub unauthenticated API limits are 60 requests per hour per IP, so heavy repo usage may hit rate limits.
 
 ### skillbox convert <url>
 
-Convert arbitrary content into a skill. This is designed for agent usage. The agent is expected to transform the content into SKILL.md + metadata.
+Save a source document and create a draft for manual editing. The `--agent` flag prints guidance for refining the draft.
 
 Examples:
 
@@ -84,33 +70,27 @@ Examples:
 Behavior:
 
 - Fetches content.
-- Writes a draft SKILL.md, skill.json, and source.txt into the output directory.
+- Writes a draft SKILL.md, skill.json, and source.txt into a new output directory.
 - If --agent is set, the agent should refine the draft and SKILL.md using source.txt.
 
 ### skillbox list
 
-List all known skills across user + project scopes. Use --group to view categories, namespaces, sources, or projects.
+List indexed skills and discovered user skills by scope. Each row shows the name, recorded targets, and source. For GitHub repositories this includes the owner. Direct URLs show the host or the repository for raw GitHub files. Use `--global` for user scope and `--agents` to filter by agent.
 
-Examples:
+`[disabled]` means Skillbox removed the managed installs and retained their targets. `[none recorded]` means the index has no install paths. `[external]` identifies an original directory. `skills/ [legacy]` identifies an older project record for a shared skills folder. The list does not check whether every recorded path is still active.
 
-- skillbox list
-- skillbox list --group=category
-- skillbox list --group=namespace
-- skillbox list --group=source
-- skillbox list --group=project
-- skillbox list --group=category
-- skillbox list --json
+### skillbox show <name>
+
+Read the stored instructions, source, recorded targets, and top-level supporting files for an indexed skill. Git sources show the recorded branch or revision. For a disabled skill the paths are saved for restoration. In JSON, `subcommands` retains the names of additional Markdown files for compatibility.
 
 ### skillbox status
 
-Check for outdated skills by comparing local checksums to remote sources. Use --group to view by project or source.
+Compare the installed markdown checksum with the remote URL or Git `SKILL.md` at the recorded ref and path. Changes confined to supporting files do not affect this check. The check covers disabled remote skills too. Local skills are untracked. A failed check leaves the last successful check time intact.
 
 Examples:
 
 - skillbox status
 - skillbox status --json
-- skillbox status --group=project
-- skillbox status --group=source
 
 Output includes:
 
@@ -122,17 +102,20 @@ Output includes:
 
 ### skillbox update [name]
 
-Update one skill or all outdated skills.
+Use `skillbox update <name>` after reviewing the upstream files. GitHub updates can add, replace, or remove scripts and other supporting files even when `status` reports no Markdown change. Omitting the name refreshes every enabled URL and Git skill, including those reported as current. Local and disabled entries are skipped.
 
 Examples:
 
-- skillbox update
 - skillbox update my-skill
-- skillbox update --project /path/to/repo
+- skillbox update my-skill --project /path/to/repo
 
 Behavior:
 
-- Updates canonical store first, then refreshes agent links or copies.
+- Updates the shared canonical files and refreshes the selected installs. All symlinks see the shared version, even with `--project`. See [project scope](scope.md).
+
+### skillbox disable <name> and skillbox enable <name>
+
+Disable removes verified managed links or copies across scopes and keeps the canonical skill. Enable restores those targets. Neither operation overwrites a conflicting folder.
 
 ### skillbox remove <name>
 
@@ -145,13 +128,13 @@ Examples:
 
 Behavior:
 
-- Removes agent installs for the skill.
+- Removes verified managed installs. Original directories discovered during imports stay on disk.
 - Removes the canonical skill directory unless --project is used.
 - Updates the index to forget removed installs.
 
 ### skillbox import [path]
 
-Import an existing skill directory into Skillbox index, or bulk import global skills.
+Import a local `SKILL.md` into the Skillbox store. A path import leaves supporting files in the original directory and does not install to any agent. `--global` scans user agent folders and records the original directories as external.
 
 Examples:
 
@@ -192,7 +175,7 @@ Examples:
 
 ### skillbox project add <path>
 
-Register a project and its agent skill paths.
+Register a project and its agent skill paths. Repeat `--agent-path agent=path` to set custom directories inside the project.
 
 Examples:
 
@@ -218,7 +201,7 @@ Examples:
 
 ### skillbox project sync <path>
 
-Re-copy canonical skills into a project’s agent skill paths.
+Restore missing managed installs and refresh verified copies. External folders and disabled skills are skipped.
 
 Examples:
 
@@ -227,53 +210,23 @@ Examples:
 
 ### skillbox agent
 
-Print an agent-friendly usage snippet for AGENTS.md / CLAUDE.md.
+Print a short guide to inspecting and changing individual skills for `AGENTS.md` or `CLAUDE.md`. See also the [Skillbox skill](../skills/skillbox/SKILL.md).
 
 Examples:
 
 - skillbox agent
 - skillbox agent --json
 
-## JSON Output Contract (Draft)
+## JSON output
 
-All commands with --json return:
+Pass `--json` after the command to write a single JSON object to stdout. Success exits with code 0. Failures, including invalid arguments and partial batch failures, exit with a nonzero code. Check `ok` before reading `data`.
 
-```
-{
-  "ok": true,
-  "command": "list",
-  "data": ...
-}
+```json
+{ "ok": true, "command": "list", "data": { "skills": [] } }
 ```
 
-If an error occurs:
-
-```
-{
-  "ok": false,
-  "command": "list",
-  "error": {
-    "message": "string",
-    "code": "string"
-  }
-}
+```json
+{ "ok": false, "command": "show", "error": { "message": "Skill not found: demo" } }
 ```
 
-Fields in data are stable and documented per command in future versions.
-
-## Agent Usage Snippet (AGENTS.md / CLAUDE.md)
-
-```
-Use skillbox for skill management.
-
-Common workflow:
-1) skillbox list --json
-2) skillbox status --json
-3) skillbox update <name> --json
-
-If you need to install a new skill from a URL, run:
-skillbox add <url> [--name <name>]
-
-If a URL is not a valid skill, run:
-skillbox convert <url> --agent
-```
+For partial failures, `add`, `status`, and `update` include results in `data` alongside `error.message`.

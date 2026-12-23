@@ -1,4 +1,4 @@
-import { isJsonEnabled, printError, printJson } from "./output.js";
+import { isJsonEnabled, printError, printJson, stopSpinner } from "./output.js";
 
 export function getErrorMessage(error: unknown, fallback = "Unexpected error"): string {
   return error instanceof Error ? error.message : fallback;
@@ -7,11 +7,14 @@ export function getErrorMessage(error: unknown, fallback = "Unexpected error"): 
 export function handleCommandError(
   options: { json?: boolean },
   command: string,
-  error: unknown
+  error: unknown,
+  data?: unknown
 ): void {
+  stopSpinner();
+  process.exitCode = 1;
   const message = getErrorMessage(error);
   if (isJsonEnabled(options)) {
-    printJson({ ok: false, command, error: { message } });
+    printJson({ ok: false, command, error: { message }, data });
     return;
   }
   printError(message);

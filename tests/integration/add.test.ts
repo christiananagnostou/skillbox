@@ -1,175 +1,112 @@
 import path from "node:path";
 import { describe, it, expect } from "vitest";
-import { runCli, runCliJson, assertJsonResponse } from "../helpers/cli.js";
-import { TEST_REPOS, TEST_URLS } from "../helpers/fixtures.js";
+import { runCli, runCliSuccess } from "../helpers/cli.js";
+import { TEST_URLS } from "../helpers/fixtures.js";
 import { testEnv } from "../setup.js";
 
-describe("add command", () => {
-  describe("from repository", () => {
-    it("lists available skills with --list flag", async () => {
-      const result = await runCli([
-        "add",
-        `${TEST_REPOS.agentSkills.owner}/${TEST_REPOS.agentSkills.repo}`,
-        "--list",
-      ]);
+const repo = "vercel-labs/agent-skills";
 
-      // Either succeeds with skill list or shows an error (rate limit, network, etc.)
-      const output = result.stdout + result.stderr;
-      expect(output.length).toBeGreaterThan(0);
-    });
-
-    it("attempts to install a specific skill with --skill flag", async () => {
-      const result = await runCli([
-        "add",
-        `${TEST_REPOS.agentSkills.owner}/${TEST_REPOS.agentSkills.repo}`,
-        "--skill",
-        "web-design-guidelines",
-      ]);
-
-      // Command ran (may succeed or fail due to network)
-      const output = result.stdout + result.stderr;
-      expect(output.length).toBeGreaterThan(0);
-
-      // If it succeeded, verify the install
-      if (result.stdout.includes("web-design-guidelines") && !result.stdout.includes("error")) {
-        const symlinkPath = path.join(testEnv.agentSkillsDir, "web-design-guidelines");
-        const exists = await testEnv.fileExists(symlinkPath);
-        if (exists) {
-          expect(exists).toBe(true);
-        }
-      }
-    });
-
-    it("handles --global flag", async () => {
-      const result = await runCli([
-        "add",
-        `${TEST_REPOS.agentSkills.owner}/${TEST_REPOS.agentSkills.repo}`,
-        "--skill",
-        "react-best-practices",
-        "--global",
-      ]);
-
-      const output = result.stdout + result.stderr;
-      expect(output.length).toBeGreaterThan(0);
-    });
+describe("add", () => {
+  it("lists repository skills without installing", async () => {
+    const result = await runCliSuccess(["add", repo, "--list"]);
+    expect(result.stdout).toContain("web-design-guidelines");
+    expect(result.stdout).toContain("react-best-practices");
+    expect(await testEnv.fileExists(path.join(testEnv.skillsDir, "web-design-guidelines"))).toBe(
+      false
+    );
   });
 
-  describe("from URL", () => {
-    it("installs skill from raw URL", async () => {
-      const { result, data } = await runCliJson<{
-        ok: boolean;
-        command: string;
-        data: { name: string; source: { type: string; url: string } };
-      }>(["add", TEST_URLS.validSkill]);
-
-      if (result.exitCode === 0) {
-        assertJsonResponse(result, { ok: true, command: "add" });
-        expect(data?.data.source.type).toBe("url");
-      }
-    });
-
-    it("uses custom name with --name flag", async () => {
-      const { result, data } = await runCliJson<{
-        data: { name: string };
-      }>(["add", TEST_URLS.validSkillWithPath, "--name", "my-custom-skill"]);
-
-      if (result.exitCode === 0) {
-        expect(data?.data.name).toBe("my-custom-skill");
-
-        // Verify symlink with custom name
-        const symlinkPath = path.join(testEnv.agentSkillsDir, "my-custom-skill");
-        const exists = await testEnv.fileExists(symlinkPath);
-        expect(exists).toBe(true);
-      }
-    });
-
-    it("installs skill for specific agents with --agents flag", async () => {
-      const { result, data } = await runCliJson<{
-        ok: boolean;
-        command: string;
-        data: { name: string; installs: Array<{ agent: string; scope: string }> };
-      }>(["add", TEST_URLS.validSkill, "--name", "agents-test-skill", "--agents", "cursor"]);
-
-      if (result.exitCode === 0 && data?.ok) {
-        assertJsonResponse(result, { ok: true, command: "add" });
-
-        const installs = data?.data.installs ?? [];
-        expect(installs.length).toBeGreaterThan(0);
-        for (const install of installs) {
-          expect(install.agent).toBe("cursor");
-        }
-      } else {
-        expect(result.stdout + result.stderr).toMatch(/error|failed|rate|network|fetch/i);
-      }
-    });
+  it("installs just the selected skill and reports progress", async () => {
+    const result = await runCliSuccess([
+      "add",
+      repo,
+      "--skill",
+      "web-design-guidelines",
+      "--global",
+    ]);
+    expect(result.stdout).toMatch(/Adding 1 skill from/);
+    expect(result.stdout).toMatch(/✓\s+web-design-guidelines/);
+    expect(
+      await testEnv.isSymlink(path.join(testEnv.agentSkillsDir, "web-design-guidelines"))
+    ).toBe(true);
+    expect(await testEnv.fileExists(path.join(testEnv.skillsDir, "react-best-practices"))).toBe(
+      false
+    );
   });
 
-  describe("error handling", () => {
-    it("shows error for invalid input", async () => {
-      const result = await runCli(["add"]);
-      expect(result.stdout + result.stderr).toMatch(/error|usage|argument|required/i);
-    });
+  it("installs a URL under a custom name and prints a summary", async () => {
+    const result = await runCliSuccess(["add", TEST_URLS.validSkillWithPath, "--name", "custom"]);
+    expect(result.stdout).toMatch(/✓\s+custom/);
+    expect(result.stdout).toContain("Added skill from");
+    expect(await testEnv.isSymlink(path.join(testEnv.agentSkillsDir, "custom"))).toBe(true);
   });
 
-  describe("progress output (human-readable)", () => {
-    it("shows header with skill count for repo add", async () => {
-      const result = await runCli([
-        "add",
-        `${TEST_REPOS.agentSkills.owner}/${TEST_REPOS.agentSkills.repo}`,
-        "--skill",
-        "web-design-guidelines",
-      ]);
-
-      // Only check output if command succeeded and has output (repo may be unavailable)
-      if (result.exitCode === 0 && result.stdout.includes("Adding")) {
-        expect(result.stdout).toMatch(/Adding \d+ skills? from/);
-      }
+  it.each(["opencode", "cursor", "amp"])("only writes to the requested %s agent", async (agent) => {
+    const result = await runCliSuccess([
+      "add",
+      TEST_URLS.validSkill,
+      "--name",
+      agent,
+      "--agents",
+      agent,
+      "--json",
+    ]);
+    expect(result.json).toMatchObject({
+      ok: true,
+      command: "add",
+      data: { scope: "user", source: { type: "url" }, installs: [{ agent, scope: "user" }] },
     });
+    expect(await testEnv.fileExists(path.join(testEnv.agentSkillsDir, agent))).toBe(false);
+  });
 
-    it("shows checkmark for successful repo skill add", async () => {
-      const result = await runCli([
-        "add",
-        `${TEST_REPOS.agentSkills.owner}/${TEST_REPOS.agentSkills.repo}`,
-        "--skill",
-        "react-best-practices",
-      ]);
-
-      // Only check output if command succeeded and has output (repo may be unavailable)
-      if (result.exitCode === 0 && result.stdout.includes("react-best-practices")) {
-        expect(result.stdout).toMatch(/✓\s+react-best-practices/);
-      }
+  it("uses the declared name at the repository root for listing, selection and install", async () => {
+    const list = await runCliSuccess(["add", "demo/bundle", "--list", "--json"]);
+    expect(list.json).toMatchObject({ data: { skills: ["named-skill"] } });
+    const added = await runCliSuccess(["add", "demo/bundle", "--skill", "named-skill", "--json"]);
+    expect(added.json).toMatchObject({
+      ok: true,
+      command: "add",
+      data: { installed: ["named-skill"] },
     });
+    expect(
+      await testEnv.fileExists(
+        path.join(testEnv.agentSkillsDir, "named-skill", "references", "example.txt")
+      )
+    ).toBe(true);
+    await runCliSuccess(["show", "named-skill"]);
+  });
 
-    it("shows checkmark for successful URL skill add", async () => {
-      const result = await runCli(["add", TEST_URLS.validSkill, "--name", "progress-url-skill"]);
+  it("uses the repository name as a fallback and honors an explicit alias", async () => {
+    const added = await runCliSuccess(["add", "demo/fallback", "--json"]);
+    expect(added.json).toMatchObject({ data: { installed: ["fallback"] } });
+    const custom = await runCliSuccess(["add", "demo/bundle", "--name", "my-alias", "--json"]);
+    expect(custom.json).toMatchObject({ data: { installed: ["my-alias"] } });
+  });
 
-      if (result.exitCode === 0) {
-        expect(result.stdout).toMatch(/✓\s+progress-url-skill/);
-      }
+  it("returns one error with partial results on a failed repository install", async () => {
+    const result = await runCli(["add", "demo/partial", "--json"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.json).toMatchObject({
+      ok: false,
+      command: "add",
+      error: { message: expect.any(String) },
+      data: { installed: ["first"], failed: [{ name: "second" }] },
     });
+    expect(await testEnv.isSymlink(path.join(testEnv.agentSkillsDir, "first"))).toBe(true);
+  });
 
-    it("shows summary line after adding", async () => {
-      const result = await runCli(["add", TEST_URLS.validSkill, "--name", "summary-test-skill"]);
-
-      if (result.exitCode === 0) {
-        expect(result.stdout).toMatch(/Added \d+ skill|Added skill from/);
-      }
-    });
-
-    it("does not show progress output in JSON mode", async () => {
-      const result = await runCli([
-        "add",
-        `${TEST_REPOS.agentSkills.owner}/${TEST_REPOS.agentSkills.repo}`,
-        "--skill",
-        "web-design-guidelines",
-        "--json",
-      ]);
-
-      if (result.exitCode === 0) {
-        expect(result.stdout).not.toMatch(/Adding \d+ skills? from/);
-        expect(result.stdout).not.toMatch(/[✓✗-]\s+web-design-guidelines/);
-        expect(() => JSON.parse(result.stdout)).not.toThrow();
-      }
+  it.each([
+    [],
+    [TEST_URLS.validSkill, "--agents", "claude,typo"],
+    [repo, "--name", "ambiguous"],
+    [TEST_URLS.invalidUrl],
+  ])("fails with structured errors for invalid arguments or fetch errors %#", async (...args) => {
+    const result = await runCli(["add", ...args, "--json"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.json).toMatchObject({
+      ok: false,
+      command: "add",
+      error: { message: expect.any(String) },
     });
   });
 });

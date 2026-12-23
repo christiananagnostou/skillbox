@@ -1,13 +1,13 @@
 import type { Command } from "commander";
 import { handleCommandError } from "../lib/command.js";
-import { loadConfig } from "../lib/config.js";
 import { loadIndex, saveIndex, sortIndex } from "../lib/index.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
-import { installSkillToTargets } from "../lib/sync.js";
+import { checkInstalls, syncInstalls } from "../lib/sync.js";
 
 export function registerEnable(program: Command): void {
   program
     .command("enable")
+    .description("Restore a disabled skill to its saved targets")
     .argument("<name>", "Skill name")
     .option("--json", "JSON output")
     .action(async (name, options) => {
@@ -24,14 +24,15 @@ export function registerEnable(program: Command): void {
         }
 
         const installs = skill.installs ?? [];
-        const targets = installs.map((i) => i.path);
-        const config = await loadConfig();
-        const results = await installSkillToTargets(name, targets, config);
+        const targets = await checkInstalls(name, installs);
+        await syncInstalls(skill, targets);
+        skill.installs = targets.filter((t) => !t.legacyAlias).map((t) => t.install);
+        const results = skill.installs.map(({ path, mode }) => ({ path, mode }));
 
         delete skill.disabled;
         await saveIndex(sortIndex(index));
 
-        const installed = results.filter((r) => r.mode !== "skipped").length;
+        const installed = results.length;
 
         if (isJsonEnabled(options)) {
           printJson({

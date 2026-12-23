@@ -4,12 +4,15 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { handleCommandError } from "../lib/command.js";
 import { loadIndex } from "../lib/index.js";
+import { formatInstallTarget } from "../lib/installs.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
 import { readSkillDirEntries, readSkillMetadata, skillDir } from "../lib/skill-store.js";
+import type { SkillSource } from "../lib/types.js";
 
 export function registerShow(program: Command): void {
   program
     .command("show")
+    .description("Inspect a skill’s source, targets, and instructions")
     .argument("<name>", "Skill name")
     .option("--json", "JSON output")
     .action(async (name, options) => {
@@ -42,6 +45,7 @@ export function registerShow(program: Command): void {
               name,
               description: metadata.description,
               source: indexed.source,
+              disabled: indexed.disabled,
               checksum: indexed.checksum,
               updatedAt: indexed.updatedAt,
               installs: indexed.installs ?? [],
@@ -54,7 +58,7 @@ export function registerShow(program: Command): void {
         }
 
         // Header
-        printInfo(chalk.bold(name));
+        printInfo(chalk.bold(indexed.disabled ? `${name} [disabled]` : name));
         if (metadata.description) {
           printInfo(chalk.dim(metadata.description));
         }
@@ -68,20 +72,18 @@ export function registerShow(program: Command): void {
         const installs = indexed.installs ?? [];
         if (installs.length > 0) {
           printInfo("");
-          printInfo(`Installs (${installs.length})`);
+          const label = indexed.disabled ? "Saved targets" : "Recorded targets";
+          printInfo(`${label} (${installs.length})`);
           for (const install of installs) {
-            const scope = install.scope === "project" ? `project: ${install.projectRoot}` : "user";
-            printInfo(`  ${scope}/${install.agent}`);
+            printInfo(`  ${formatInstallTarget(install)}  ${install.path}`);
           }
         }
 
-        // Subcommands
-        if (subcommands.length > 0) {
+        const files = [...subcommands.map((entry) => `${entry}.md`), ...extraFiles].sort();
+        if (files.length > 0) {
           printInfo("");
-          printInfo(`Subcommands (${subcommands.length})`);
-          for (const sub of subcommands) {
-            printInfo(`  ${sub}`);
-          }
+          printInfo(`Supporting files and folders (${files.length})`);
+          for (const file of files) printInfo(`  ${file}`);
         }
 
         // Content
@@ -94,15 +96,11 @@ export function registerShow(program: Command): void {
     });
 }
 
-function formatSource(source: {
-  type: string;
-  url?: string;
-  repo?: string;
-  path?: string;
-}): string {
+function formatSource(source: SkillSource): string {
   if (source.type === "url" && source.url) return source.url;
   if (source.type === "git" && source.repo) {
-    return source.path ? `${source.repo} (${source.path})` : source.repo;
+    const repo = `${source.repo}@${source.ref ?? "main"}`;
+    return source.path ? `${repo} (${source.path})` : repo;
   }
   return source.type;
 }

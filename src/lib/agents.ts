@@ -17,36 +17,24 @@ const agentSet = new Set<string>(allAgents);
 export function agentPaths(projectRoot: string): Record<AgentId, AgentPathMap> {
   return {
     opencode: {
-      project: [
-        path.join(projectRoot, ".opencode", "skills"),
-        path.join(projectRoot, ".claude", "skills"),
-      ],
-      user: [
-        path.join(home, ".config", "opencode", "skills"),
-        path.join(home, ".claude", "skills"),
-      ],
+      project: [path.join(projectRoot, ".opencode", "skills")],
+      user: [path.join(home, ".config", "opencode", "skills")],
     },
     claude: {
       project: [path.join(projectRoot, ".claude", "skills")],
       user: [path.join(home, ".claude", "skills")],
     },
     cursor: {
-      project: [
-        path.join(projectRoot, ".cursor", "skills"),
-        path.join(projectRoot, ".claude", "skills"),
-      ],
-      user: [path.join(home, ".cursor", "skills"), path.join(home, ".claude", "skills")],
+      project: [path.join(projectRoot, ".cursor", "skills")],
+      user: [path.join(home, ".cursor", "skills")],
     },
     codex: {
       project: [path.join(projectRoot, ".codex", "skills")],
       user: [path.join(home, ".codex", "skills")],
     },
     amp: {
-      project: [
-        path.join(projectRoot, ".agents", "skills"),
-        path.join(projectRoot, ".claude", "skills"),
-      ],
-      user: [path.join(home, ".config", "agents", "skills"), path.join(home, ".claude", "skills")],
+      project: [path.join(projectRoot, ".agents", "skills")],
+      user: [path.join(home, ".config", "agents", "skills")],
     },
     antigravity: {
       project: [path.join(projectRoot, ".agent", "skills")],

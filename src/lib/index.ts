@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
-import { skillboxIndexPath, skillboxRoot } from "./paths.js";
+import { checkStateFile, saveJson } from "./managed-files.js";
+import { assertSkillName, skillboxIndexPath } from "./paths.js";
 import type { SkillIndex } from "./types.js";
 
 function emptyIndex(): SkillIndex {
@@ -8,9 +9,12 @@ function emptyIndex(): SkillIndex {
 
 export async function loadIndex(): Promise<SkillIndex> {
   const filePath = skillboxIndexPath();
+  await checkStateFile(filePath);
   try {
     const content = await fs.readFile(filePath, "utf8");
-    return JSON.parse(content) as SkillIndex;
+    const index = JSON.parse(content) as SkillIndex;
+    for (const skill of index.skills) assertSkillName(skill.name);
+    return index;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return emptyIndex();
@@ -20,10 +24,7 @@ export async function loadIndex(): Promise<SkillIndex> {
 }
 
 export async function saveIndex(index: SkillIndex): Promise<void> {
-  await fs.mkdir(skillboxRoot(), { recursive: true });
-  const filePath = skillboxIndexPath();
-  const json = JSON.stringify(index, null, 2);
-  await fs.writeFile(filePath, `${json}\n`, "utf8");
+  await saveJson(skillboxIndexPath(), index);
 }
 
 export function upsertSkill(index: SkillIndex, skill: SkillIndex["skills"][number]): SkillIndex {
@@ -49,18 +50,8 @@ function mergeInstalls(
   if (!existing) return incoming;
   if (!incoming) return existing;
 
-  // Dedupe by scope + agent + projectRoot combination
-  const seen = new Set<string>();
-  const merged: NonNullable<SkillIndex["skills"][number]["installs"]> = [];
-
-  for (const install of [...existing, ...incoming]) {
-    const key = `${install.scope}:${install.agent}:${install.projectRoot ?? ""}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    merged.push(install);
-  }
-
-  return merged;
+  const byPath = new Map([...existing, ...incoming].map((install) => [install.path, install]));
+  return [...byPath.values()];
 }
 
 export function sortIndex(index: SkillIndex): SkillIndex {

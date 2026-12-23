@@ -17,7 +17,11 @@ export async function resolveRuntime(options: {
 }): Promise<ResolvedRuntime> {
   const projectRoot = await findProjectRoot(process.cwd());
   const config = await loadConfig();
-  const scope = options.global ? "user" : (config.defaultScope ?? "project");
+  const scope = options.global ? "user" : (config.defaultScope ?? "user");
+  if (scope !== "project" && scope !== "user")
+    throw new Error(
+      "Invalid default scope. Use skillbox config set --default-scope user or project."
+    );
   const agentList = resolveAgentList(options.agents, config);
 
   return { projectRoot, scope, agentList };

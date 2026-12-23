@@ -1,63 +1,110 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { skillboxSkillsDir } from "./paths.js";
+import {
+  checkDirectory,
+  checkParentDirectories,
+  treeChecksum,
+  writeDirectory,
+} from "./managed-files.js";
+import { assertSkillName, skillboxRoot, skillboxSkillsDir } from "./paths.js";
 import { buildMetadata, parseSkillMarkdown } from "./skill-parser.js";
-import type { SkillMetadata } from "./types.js";
-
-export type ImportedSkillData = {
-  name: string;
-  checksum: string;
-  updatedAt: string;
-};
-
-export async function ensureSkillsDir(): Promise<void> {
-  await fs.mkdir(skillboxSkillsDir(), { recursive: true });
-}
+import type { IndexedSkill, SkillMetadata, SkillIndex } from "./types.js";
 
 export function skillDir(name: string): string {
+  assertSkillName(name);
   return path.join(skillboxSkillsDir(), name);
 }
 
-export async function writeSkillFiles(
-  name: string,
-  skillMarkdown: string,
-  metadata: SkillMetadata
-): Promise<void> {
-  const targetDir = skillDir(name);
-  await fs.mkdir(targetDir, { recursive: true });
-  await fs.writeFile(path.join(targetDir, "SKILL.md"), `${skillMarkdown}\n`, "utf8");
-  await fs.writeFile(
-    path.join(targetDir, "skill.json"),
-    `${JSON.stringify(metadata, null, 2)}\n`,
-    "utf8"
-  );
+export async function checkStore(): Promise<void> {
+  await checkParentDirectories(os.homedir(), skillboxSkillsDir());
 }
 
 export async function readSkillMetadata(name: string): Promise<SkillMetadata> {
-  const targetDir = skillDir(name);
-  const content = await fs.readFile(path.join(targetDir, "skill.json"), "utf8");
+  const content = await fs.readFile(path.join(skillDir(name), "skill.json"), "utf8");
   return JSON.parse(content) as SkillMetadata;
 }
 
-export async function writeSkillMetadata(name: string, metadata: SkillMetadata): Promise<void> {
-  const targetDir = skillDir(name);
-  await fs.writeFile(
-    path.join(targetDir, "skill.json"),
-    `${JSON.stringify(metadata, null, 2)}\n`,
-    "utf8"
+export async function verifySkill(skill: IndexedSkill): Promise<string> {
+  await checkStore();
+  const directory = skillDir(skill.name);
+  if (skill.treeChecksum) {
+    await checkDirectory(directory, skill.treeChecksum);
+    return skill.treeChecksum;
+  }
+
+  // 0.3.7 recorded only the markdown checksum and appended a newline for local and URL sources.
+  const checksum = await treeChecksum(directory);
+  const metadata = await readSkillMetadata(skill.name);
+  const markdown = await fs.readFile(path.join(directory, "SKILL.md"), "utf8");
+  const legacyNewline =
+    skill.source.type !== "git" &&
+    markdown.endsWith("\n") &&
+    hashContent(markdown.slice(0, -1)) === skill.checksum;
+  if (
+    metadata.name !== skill.name ||
+    metadata.checksum !== skill.checksum ||
+    metadata.source.type !== skill.source.type ||
+    metadata.source.repo !== skill.source.repo ||
+    metadata.source.path !== skill.source.path ||
+    metadata.source.url !== skill.source.url ||
+    (hashContent(markdown) !== skill.checksum && !legacyNewline)
+  ) {
+    throw new Error(
+      `Cannot verify legacy skill files in ${directory}. Back them up and move them aside first.`
+    );
+  }
+  return checksum;
+}
+
+// A v0.3.7 index can't distinguish supporting files from files the user added.
+export async function backupLegacySkill(
+  skill: IndexedSkill,
+  checksum: string
+): Promise<string | undefined> {
+  if (skill.treeChecksum) return;
+  const directory = skillDir(skill.name);
+  if ((await fs.readdir(directory)).length === 2) return;
+  const backups = path.join(skillboxRoot(), "backups");
+  await checkParentDirectories(os.homedir(), backups);
+  await fs.mkdir(backups, { recursive: true });
+  const backup = await fs.mkdtemp(path.join(backups, "legacy-"));
+  await fs.cp(directory, backup, { recursive: true });
+  await checkDirectory(backup, checksum);
+  return backup;
+}
+
+export type WriteExtras = (directory: string) => Promise<void>;
+
+export async function storeSkill(
+  metadata: SkillMetadata,
+  markdown: string,
+  writeExtras?: WriteExtras,
+  previousChecksum?: string
+): Promise<IndexedSkill> {
+  await checkStore();
+  const { name, source, checksum, updatedAt } = metadata;
+  const digest = await writeDirectory(
+    skillDir(name),
+    async (directory) => {
+      await fs.writeFile(path.join(directory, "SKILL.md"), markdown, { flag: "wx" });
+      await fs.writeFile(
+        path.join(directory, "skill.json"),
+        JSON.stringify(metadata, null, 2) + "\n",
+        { flag: "wx" }
+      );
+      await writeExtras?.(directory);
+    },
+    previousChecksum
   );
+  return { name, source, checksum, updatedAt, treeChecksum: digest };
 }
 
 export function hashContent(content: string): string {
   return crypto.createHash("sha256").update(content).digest("hex");
 }
 
-/**
- * Import a skill from a local directory. Reads the markdown, parses it,
- * and writes to the skill store. Returns the data needed for index updates,
- * or null if the skill is invalid (missing description).
- */
 export async function readSkillDirEntries(
   dir: string
 ): Promise<{ subcommands: string[]; extraFiles: string[] }> {
@@ -76,21 +123,18 @@ export async function readSkillDirEntries(
   }
 }
 
-export async function importSkillFromDir(skillFile: string): Promise<ImportedSkillData | null> {
+export async function importSkillFromDir(
+  skillFile: string,
+  index: SkillIndex,
+  skipExisting = false
+): Promise<IndexedSkill | null> {
   const markdown = await fs.readFile(skillFile, "utf8");
   const parsed = parseSkillMarkdown(markdown);
-
-  if (!parsed.description) {
-    return null;
-  }
-
+  if (!parsed.description) return null;
   const metadata = buildMetadata(parsed, { type: "local" });
-  await ensureSkillsDir();
-  await writeSkillFiles(metadata.name, markdown, metadata);
-
-  return {
-    name: metadata.name,
-    checksum: parsed.checksum,
-    updatedAt: metadata.updatedAt,
-  };
+  if (index.skills.some((skill) => skill.name === metadata.name)) {
+    if (skipExisting) return null;
+    throw new Error(`A skill named ${metadata.name} is already indexed.`);
+  }
+  return storeSkill(metadata, markdown);
 }

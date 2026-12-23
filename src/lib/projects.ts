@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
-import { skillboxProjectsPath, skillboxRoot } from "./paths.js";
+import { checkStateFile, saveJson } from "./managed-files.js";
+import { skillboxProjectsPath } from "./paths.js";
 import type { ProjectEntry, ProjectIndex } from "./types.js";
 
 function emptyProjects(): ProjectIndex {
@@ -8,6 +9,7 @@ function emptyProjects(): ProjectIndex {
 
 export async function loadProjects(): Promise<ProjectIndex> {
   const filePath = skillboxProjectsPath();
+  await checkStateFile(filePath);
   try {
     const content = await fs.readFile(filePath, "utf8");
     return JSON.parse(content) as ProjectIndex;
@@ -20,9 +22,7 @@ export async function loadProjects(): Promise<ProjectIndex> {
 }
 
 export async function saveProjects(index: ProjectIndex): Promise<void> {
-  await fs.mkdir(skillboxRoot(), { recursive: true });
-  const json = JSON.stringify(index, null, 2);
-  await fs.writeFile(skillboxProjectsPath(), `${json}\n`, "utf8");
+  await saveJson(skillboxProjectsPath(), index);
 }
 
 export function upsertProject(index: ProjectIndex, root: string): ProjectIndex {

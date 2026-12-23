@@ -1,5 +1,7 @@
-import { execa, type Result } from "execa";
 import path from "node:path";
+import { execa } from "execa";
+
+const MOCK_FETCH = new URL("./mock-fetch.mjs", import.meta.url).href;
 
 const CLI_PATH = path.resolve(import.meta.dirname, "../../dist/cli.js");
 
@@ -19,9 +21,9 @@ export interface CliOptions {
 export async function runCli(args: string[], options: CliOptions = {}): Promise<CliResult> {
   const { cwd, env = {}, timeout = 30000 } = options;
 
-  const result = await execa("node", [CLI_PATH, ...args], {
+  const result = await execa(process.execPath, ["--import", MOCK_FETCH, CLI_PATH, ...args], {
     cwd,
-    env: { ...process.env, ...env, FORCE_COLOR: "0", NO_COLOR: "1" },
+    env: { ...process.env, ...env, GITHUB_TOKEN: "fixture", NO_COLOR: "1" },
     timeout,
     reject: false,
   });
@@ -58,10 +60,10 @@ export async function runCliFailure(args: string[], options: CliOptions = {}): P
   return result;
 }
 
-function parseResult(result: Result): CliResult {
+function parseResult(result: { stdout: string; stderr: string; exitCode?: number }): CliResult {
   const stdout = result.stdout ?? "";
   const stderr = result.stderr ?? "";
-  const exitCode = result.exitCode ?? 0;
+  const exitCode = result.exitCode ?? 1;
 
   let json: unknown;
   try {

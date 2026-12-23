@@ -18,7 +18,7 @@ Note: npm release is live for `skillbox` via GitHub Releases.
 ```bash
 npm run lint:ci
 npm run format:check
-npm run build
+npm run test:ci
 ```
 
 3. Create a GitHub Release (recommended):

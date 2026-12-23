@@ -1,10 +1,8 @@
 import type { Command } from "commander";
-import path from "node:path";
+import { resolveProjectPath } from "../lib/project-root.js";
 import { handleCommandError } from "../lib/command.js";
-import { loadConfig } from "../lib/config.js";
-import { fetchText } from "../lib/fetcher.js";
-import { loadIndex, saveIndex, sortIndex, upsertSkill } from "../lib/index.js";
-import { getInstallPaths } from "../lib/installs.js";
+import { loadIndex, saveIndex, sortIndex } from "../lib/index.js";
+import { collectProjectSkills, isProjectInstall } from "../lib/installs.js";
 import {
   isJsonEnabled,
   printFailure,
@@ -15,18 +13,19 @@ import {
   startSpinner,
   stopSpinner,
 } from "../lib/output.js";
-import { fetchRepoFile, normalizeRepoRef, writeRepoSkillDirectory } from "../lib/repo-skills.js";
+import { fetchSourceMarkdown, writeRepoExtras } from "../lib/repo-skills.js";
 import { buildMetadata, parseSkillMarkdown } from "../lib/skill-parser.js";
-import { ensureSkillsDir, writeSkillFiles, writeSkillMetadata } from "../lib/skill-store.js";
+import { backupLegacySkill, verifySkill, storeSkill } from "../lib/skill-store.js";
 import { groupAndSort, sortByName } from "../lib/source-grouping.js";
-import { installSkillToTargets } from "../lib/sync.js";
-import type { IndexedSkill, SkillIndex } from "../lib/types.js";
+import { checkInstalls, syncInstalls } from "../lib/sync.js";
+import type { IndexedSkill } from "../lib/types.js";
 
 type UpdateResult = {
   name: string;
   source: string;
   status: "updated" | "failed" | "skipped";
   error?: string;
+  backup?: string;
 };
 
 type SourceGroup = {
@@ -50,115 +49,67 @@ function groupBySource(results: UpdateResult[]): SourceGroup[] {
   }));
 }
 
-async function updateUrlSkill(
+async function updateSkill(
   skill: IndexedSkill,
-  index: SkillIndex,
-  projectRoot: string | null,
-  config: Awaited<ReturnType<typeof loadConfig>>
-): Promise<void> {
-  if (!skill.source.url) {
-    return;
-  }
-
-  const markdown = await fetchText(skill.source.url);
+  projectRoot: string | null
+): Promise<string | undefined> {
+  const installs = (skill.installs ?? []).filter(
+    (install) => !projectRoot || (isProjectInstall(install) && install.projectRoot === projectRoot)
+  );
+  const checked = await checkInstalls(skill.name, installs);
+  const previous = await verifySkill(skill);
+  const { source, name } = skill;
+  const markdown = await fetchSourceMarkdown(source);
   const parsed = parseSkillMarkdown(markdown);
-
-  if (!parsed.description) {
-    throw new Error(`Skill ${skill.name} is missing a description after update.`);
-  }
-
-  const metadata = buildMetadata(parsed, { type: "url", url: skill.source.url }, skill.name);
-  await writeSkillFiles(skill.name, markdown, metadata);
-
-  const installPaths = getInstallPaths(skill, projectRoot);
-  if (installPaths.length > 0) {
-    await installSkillToTargets(skill.name, installPaths, config);
-  }
-
-  const nextIndex = upsertSkill(index, {
-    name: skill.name,
-    source: { type: "url", url: skill.source.url },
-    checksum: parsed.checksum,
-    updatedAt: metadata.updatedAt,
-    lastSync: new Date().toISOString(),
-  });
-  index.skills = nextIndex.skills;
-}
-
-async function updateGitSkill(
-  skill: IndexedSkill,
-  index: SkillIndex,
-  projectRoot: string | null,
-  config: Awaited<ReturnType<typeof loadConfig>>
-): Promise<void> {
-  if (!skill.source.repo) {
-    return;
-  }
-
-  const [owner, repo] = skill.source.repo.split("/");
-  if (!owner || !repo) {
-    return;
-  }
-
-  const skillPath = skill.source.path?.replace(/\/$/, "") ?? "";
-  const ref = await normalizeRepoRef({
-    owner,
-    repo,
-    ref: skill.source.ref ?? "main",
-  });
-  const skillFilePath = skillPath ? `${skillPath}/SKILL.md` : "SKILL.md";
-  const markdown = await fetchRepoFile(ref, skillFilePath);
-  const parsed = parseSkillMarkdown(markdown);
-
-  if (!parsed.description) {
-    throw new Error(`Skill ${skill.name} is missing a description after update.`);
-  }
-
-  await writeRepoSkillDirectory(ref, skillPath, skill.name);
-
-  const source = {
-    type: "git" as const,
-    repo: skill.source.repo,
-    path: skillPath || undefined,
-    ref: ref.ref,
+  if (!parsed.description) throw new Error(`Skill ${name} is missing a description after update.`);
+  const metadata = {
+    ...buildMetadata(parsed, source, name),
+    namespace: skill.namespace,
+    categories: skill.categories,
+    tags: skill.tags,
   };
-  const metadata = buildMetadata(parsed, source, skill.name);
-  await writeSkillMetadata(skill.name, metadata);
-
-  const installPaths = getInstallPaths(skill, projectRoot);
-  if (installPaths.length > 0) {
-    await installSkillToTargets(skill.name, installPaths, config);
-  }
-
-  const nextIndex = upsertSkill(index, {
-    name: skill.name,
-    source,
-    checksum: parsed.checksum,
-    updatedAt: metadata.updatedAt,
-    lastSync: new Date().toISOString(),
-  });
-  index.skills = nextIndex.skills;
+  const backup = await backupLegacySkill(skill, previous);
+  const updated = await storeSkill(
+    metadata,
+    markdown,
+    source.type === "git" ? (dir) => writeRepoExtras(source, dir) : undefined,
+    previous
+  );
+  Object.assign(skill, updated);
+  await syncInstalls(skill, checked);
+  skill.lastSync = new Date().toISOString();
+  return backup;
 }
 
 export function registerUpdate(program: Command): void {
   program
     .command("update")
-    .argument("[name]", "Skill name")
-    .option("--project <path>", "Only update installs for a project")
+    .summary("Update one skill or all enabled remote skills")
+    .description(
+      "Refresh a skill and its files. Omitting the name updates all enabled remote skills"
+    )
+    .argument("[name]", "Skill to update across linked agents and projects")
+    .option("--project <path>", "Select skills and copies in this project. Linked files are shared")
     .option("--json", "JSON output")
     .action(async (name, options) => {
       try {
         const index = await loadIndex();
-        const targets = name ? index.skills.filter((skill) => skill.name === name) : index.skills;
+        const projectRoot = options.project
+          ? await resolveProjectPath(options.project, [
+              ...collectProjectSkills(index.skills).keys(),
+            ])
+          : null;
+        const targets = index.skills.filter(
+          (skill) =>
+            (!name || name === skill.name) &&
+            (!projectRoot ||
+              skill.installs?.some((i) => isProjectInstall(i) && i.projectRoot === projectRoot))
+        );
 
         if (name && targets.length === 0) {
           throw new Error(`Skill not found: ${name}`);
         }
 
-        await ensureSkillsDir();
-
-        const config = await loadConfig();
-        const projectRoot = options.project ? path.resolve(options.project) : null;
         const results: UpdateResult[] = [];
         const showProgress = !isJsonEnabled(options);
 
@@ -171,55 +122,22 @@ export function registerUpdate(program: Command): void {
           const skill = targets[i];
           const progress = `(${i + 1}/${total})`;
 
-          if (skill.source.type === "url") {
-            if (showProgress) {
-              startSpinner(`${skill.name} ${progress}`);
-            }
-            try {
-              await updateUrlSkill(skill, index, projectRoot, config);
-              results.push({ name: skill.name, source: "url", status: "updated" });
-              if (showProgress) {
-                printSuccess(skill.name);
-              }
-            } catch (err) {
-              const errorMsg = err instanceof Error ? err.message : "unknown error";
-              results.push({
-                name: skill.name,
-                source: "url",
-                status: "failed",
-                error: errorMsg,
-              });
-              if (showProgress) {
-                printFailure(skill.name, errorMsg);
-              }
-            }
-          } else if (skill.source.type === "git") {
-            if (showProgress) {
-              startSpinner(`${skill.name} ${progress}`);
-            }
-            try {
-              await updateGitSkill(skill, index, projectRoot, config);
-              results.push({ name: skill.name, source: "git", status: "updated" });
-              if (showProgress) {
-                printSuccess(skill.name);
-              }
-            } catch (err) {
-              const errorMsg = err instanceof Error ? err.message : "unknown error";
-              results.push({
-                name: skill.name,
-                source: "git",
-                status: "failed",
-                error: errorMsg,
-              });
-              if (showProgress) {
-                printFailure(skill.name, errorMsg);
-              }
-            }
-          } else {
-            results.push({ name: skill.name, source: skill.source.type, status: "skipped" });
-            if (showProgress) {
-              printSkipped(skill.name, "skipped");
-            }
+          const source = skill.source.type;
+          if (source === "local" || skill.disabled) {
+            results.push({ name: skill.name, source, status: "skipped" });
+            if (showProgress) printSkipped(skill.name, skill.disabled ? "disabled" : "skipped");
+            continue;
+          }
+          if (showProgress) startSpinner(`${skill.name} ${progress}`);
+          try {
+            const backup = await updateSkill(skill, projectRoot);
+            results.push({ name: skill.name, source, status: "updated", backup });
+            if (showProgress)
+              printSuccess(skill.name, backup ? `legacy files saved to ${backup}` : undefined);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Unknown update error";
+            results.push({ name: skill.name, source, status: "failed", error: message });
+            if (showProgress) printFailure(skill.name, message);
           }
         }
 
@@ -233,25 +151,27 @@ export function registerUpdate(program: Command): void {
         const totalUpdated = results.filter((r) => r.status === "updated").length;
         const totalFailed = results.filter((r) => r.status === "failed").length;
         const totalSkipped = results.filter((r) => r.status === "skipped").length;
-        const totalTrackable = results.filter((r) => r.source !== "local").length;
+        const totalTrackable = results.length - totalSkipped;
 
-        if (isJsonEnabled(options)) {
-          printJson({
-            ok: true,
-            command: "update",
-            data: {
-              name: name ?? null,
-              project: projectRoot,
-              total: results.length,
-              updated: totalUpdated,
-              failed: totalFailed,
-              skipped: totalSkipped,
-              results,
-              bySource: sourceGroups,
-            },
-          });
-          return;
-        }
+        const data = {
+          name: name ?? null,
+          project: projectRoot,
+          total: results.length,
+          updated: totalUpdated,
+          failed: totalFailed,
+          skipped: totalSkipped,
+          results,
+          bySource: sourceGroups,
+        };
+        if (totalFailed) {
+          handleCommandError(
+            options,
+            "update",
+            new Error(`Failed to update ${totalFailed} skill(s).`),
+            data
+          );
+        } else if (isJsonEnabled(options)) printJson({ ok: true, command: "update", data });
+        if (isJsonEnabled(options)) return;
 
         if (results.length === 0) {
           printInfo("No skills to update.");

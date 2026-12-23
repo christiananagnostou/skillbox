@@ -1,3 +1,4 @@
+import { assertSkillName } from "./paths.js";
 import { hashContent } from "./skill-store.js";
 import type { SkillMetadata, SkillSource } from "./types.js";
 
@@ -11,7 +12,7 @@ export type ParsedSkill = {
 const FRONTMATTER_REGEX = /^---\n([\s\S]*?)\n---\n/;
 
 export function parseSkillMarkdown(markdown: string): ParsedSkill {
-  const match = markdown.match(FRONTMATTER_REGEX);
+  const match = markdown.replaceAll("\r\n", "\n").match(FRONTMATTER_REGEX);
   let name: string | undefined;
   let description: string | undefined;
 
@@ -19,10 +20,13 @@ export function parseSkillMarkdown(markdown: string): ParsedSkill {
     const frontmatter = match[1];
     for (const line of frontmatter.split("\n")) {
       const [key, ...rest] = line.split(":");
-      if (!key || rest.length === 0) {
+      if (!key || key.startsWith(" ") || rest.length === 0) {
         continue;
       }
-      const value = rest.join(":").trim();
+      const value = rest
+        .join(":")
+        .trim()
+        .replace(/^(['"])(.*)\1$/, "$2");
       const trimmedKey = key.trim();
       if (trimmedKey === "name") {
         name = value;
@@ -67,6 +71,7 @@ export function buildMetadata(
     throw new Error("Skill metadata requires a name.");
   }
 
+  assertSkillName(name);
   return {
     name,
     version: "0.1.0",

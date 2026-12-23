@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { runCli, runCliJson, assertJsonResponse } from "../helpers/cli.js";
+import { runCli, runCliJson, runCliSuccess, assertJsonResponse } from "../helpers/cli.js";
 import { VALID_SKILL_MARKDOWN, SUBCOMMAND_ONE, SUBCOMMAND_TWO } from "../helpers/fixtures.js";
 import { testEnv } from "../setup.js";
 
@@ -65,14 +65,12 @@ Main skill.`;
       });
     });
 
-    it("shows subcommands in list output", async () => {
+    it("keeps supporting file names out of the human list", async () => {
       const result = await runCli(["list"]);
 
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain("multi-skill");
-      expect(result.stdout).toContain("→");
-      expect(result.stdout).toContain("one");
-      expect(result.stdout).toContain("two");
+      expect(result.stdout).not.toMatch(/\bone\b|\btwo\b/);
     });
 
     it("includes subcommands in JSON output", async () => {
@@ -92,31 +90,44 @@ Main skill.`;
       });
     });
 
-    it("shows a per-agent install table under the scope header", async () => {
+    it("shows each skill with its agent and source", async () => {
       const result = await runCli(["list"]);
 
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toMatch(/claude\s+→\s+/);
-      expect(result.stdout).toMatch(/[/~].*\/skills/);
+      expect(result.stdout).toMatch(/Skill\s+Targets\s+Source/);
+      expect(result.stdout).toMatch(/agent-tagged-skill\s+claude\s+local/);
     });
 
-    it("does not tag skills that match the modal agent set", async () => {
-      const result = await runCli(["list"]);
-
-      expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain("agent-tagged-skill");
-      expect(result.stdout).not.toMatch(/agent-tagged-skill.*\[/);
-    });
-
-    it("suppresses the install table when --agents filter is active", async () => {
-      const result = await runCli(["list", "--agents", "claude"]);
-
-      expect(result.exitCode).toBe(0);
-      expect(result.stdout).not.toMatch(/claude\s+→/);
+    it("keeps agents separate by scope for a shared skill", async () => {
+      await runCliSuccess(["add", "demo/bundle", "--agents", "claude"]);
+      await runCliSuccess(["config", "set", "--default-scope", "project"]);
+      await runCliSuccess(["add", "demo/bundle", "--agents", "codex"], { cwd: testEnv.projectDir });
+      const { stdout } = await runCliSuccess(["list"]);
+      expect(stdout).toMatch(/named-skill +claude +demo\/bundle/);
+      expect(stdout).toMatch(/named-skill +codex +demo\/bundle/);
+      const filtered = await runCliSuccess(["list", "--agents", "codex"]);
+      expect(filtered.stdout).toContain("named-skill");
+      expect(filtered.stdout).not.toContain("claude");
+      const user = await runCliSuccess(["list", "--global", "--agents", "codex", "--json"]);
+      expect(user.json).toMatchObject({ data: { skills: [] } });
     });
   });
 
   describe("filtering", () => {
+    it("shows the repository for raw GitHub URLs without query strings", async () => {
+      await testEnv.addSkillToIndex({
+        name: "docs",
+        source: {
+          type: "url",
+          url: "https://raw.githubusercontent.com/owner/repo/main/SKILL.md?example=private",
+        },
+      });
+      const { stdout } = await runCliSuccess(["list"]);
+      expect(stdout).toContain("owner/repo (URL)");
+      expect(stdout).toContain("[none recorded]");
+      expect(stdout).not.toContain("private");
+    });
+
     it("filters by --global flag", async () => {
       await testEnv.installLocalSkill("user-list-skill", VALID_SKILL_MARKDOWN, {
         description: "User scope skill",

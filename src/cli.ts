@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import { createRequire } from "node:module";
-import { Command } from "commander";
+import { Command, CommanderError } from "commander";
 
-const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
 import { registerAdd } from "./commands/add.js";
 import { registerAgent } from "./commands/agent.js";
 import { registerConfig } from "./commands/config.js";
@@ -17,30 +16,52 @@ import { registerRemove } from "./commands/remove.js";
 import { registerShow } from "./commands/show.js";
 import { registerStatus } from "./commands/status.js";
 import { registerUpdate } from "./commands/update.js";
+import { handleCommandError } from "./lib/command.js";
+import { runOnboarding } from "./lib/onboarding.js";
 
+const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
 const program = new Command();
+const json = process.argv.slice(2).includes("--json");
+if (json) {
+  program.exitOverride().configureOutput({ writeErr: () => {} });
+}
+program.hook("preAction", async () => runOnboarding(json));
 
-program.name("skillbox").description("Local-first, agent-agnostic skills manager").version(version);
+program
+  .name("skillbox")
+  .description("Manage coding agent skills locally. You choose when to update.")
+  .version(version);
 
-registerAdd(program);
-registerAgent(program);
-registerConfig(program);
-registerConvert(program);
-registerDisable(program);
-registerEnable(program);
-registerImport(program);
+program.commandsGroup("Skills");
 registerList(program);
-registerMeta(program);
-registerProject(program);
-registerRemove(program);
 registerShow(program);
+registerAdd(program);
 registerStatus(program);
 registerUpdate(program);
+registerDisable(program);
+registerEnable(program);
+registerRemove(program);
 
-async function run(): Promise<void> {
-  const { runOnboarding } = await import("./lib/onboarding.js");
-  await runOnboarding();
-  program.parse();
+program.commandsGroup("Setup");
+registerImport(program);
+registerConfig(program);
+registerProject(program);
+
+program.commandsGroup("Other commands");
+registerAgent(program);
+registerConvert(program);
+registerMeta(program);
+program.helpCommand("help [command]", "Show help for a command");
+
+try {
+  await program.parseAsync();
+} catch (error) {
+  if (!(error instanceof CommanderError && error.exitCode === 0)) {
+    const [first, second] = process.argv.slice(2);
+    const command =
+      ["config", "meta", "project"].includes(first) && second && !second.startsWith("-")
+        ? `${first} ${second}`
+        : (first ?? program.name());
+    handleCommandError({ json }, command, error);
+  }
 }
-
-void run();

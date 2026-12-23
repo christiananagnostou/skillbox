@@ -45,6 +45,19 @@ describe("disable command", () => {
     expect(skill?.disabled).toBe(true);
   });
 
+  it("labels disabled skills and distinguishes saved targets from installs", async () => {
+    await runCli(["disable", "disable-skill"]);
+    const { stdout } = await runCli(["list"]);
+    expect(stdout).toMatch(/disable-skill +\[disabled\]/);
+    expect(stdout).not.toContain("claude");
+    const shown = await runCli(["show", "disable-skill"]);
+    expect(shown.stdout).toContain("disable-skill [disabled]");
+    expect(shown.stdout).toContain("Saved targets (1)");
+    expect(shown.stdout).not.toContain("Installs (1)");
+    const json = await runCli(["show", "disable-skill", "--json"]);
+    expect(json.json).toMatchObject({ data: { disabled: true, installs: [{ agent: "claude" }] } });
+  });
+
   it("shows error for non-existent skill", async () => {
     const result = await runCli(["disable", "nonexistent-skill"]);
 

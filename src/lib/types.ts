@@ -26,6 +26,7 @@ export type IndexedSkill = {
   source: SkillSource;
   checksum: string;
   updatedAt: string;
+  treeChecksum?: string;
   lastChecked?: string;
   lastSync?: string;
   namespace?: string;
@@ -42,6 +43,8 @@ export type SkillInstall = {
   agent: string;
   path: string;
   projectRoot?: string;
+  mode?: "symlink" | "copy" | "external";
+  copyChecksum?: string;
 };
 
 export type SkillIndex = {

@@ -1,127 +1,160 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import type { AgentId, AgentPathMap } from "./agents.js";
-import { getErrorMessage } from "./command.js";
-import type { SkillboxConfig } from "./config.js";
-import { skillDir } from "./skill-store.js";
+import { agentPaths, isAgentId } from "./agents.js";
+import { loadConfig } from "./config.js";
+import {
+  checkDirectory,
+  checkParentDirectories,
+  inspectPath,
+  removeDirectory,
+  writeDirectory,
+} from "./managed-files.js";
+import { skillboxRoot } from "./paths.js";
+import { buildProjectAgentPaths } from "./project-paths.js";
+import { findProject, loadProjects } from "./projects.js";
+import { ensureProjectRegistered, resolveRuntime } from "./runtime.js";
+import { skillDir, verifySkill } from "./skill-store.js";
+import type { IndexedSkill, SkillInstall } from "./types.js";
 
-export async function ensureDir(dir: string): Promise<void> {
-  await fs.mkdir(dir, { recursive: true });
-}
-
-async function copyFiles(sourceDir: string, targetDir: string): Promise<void> {
-  const entries = await fs.readdir(sourceDir);
-  for (const entry of entries) {
-    const sourcePath = path.join(sourceDir, entry);
-    const destPath = path.join(targetDir, entry);
-    const stat = await fs.stat(sourcePath);
-    if (stat.isDirectory()) {
-      continue;
+export async function resolveInstalls(
+  name: string,
+  options: { global?: boolean; agents?: string },
+  existing?: IndexedSkill
+): Promise<SkillInstall[]> {
+  const { projectRoot, scope, agentList } = await resolveRuntime(options);
+  const project = await ensureProjectRegistered(projectRoot, scope);
+  const paths = buildProjectAgentPaths(projectRoot, project);
+  const targets = new Map<string, SkillInstall>();
+  for (const agent of agentList) {
+    for (const base of paths[agent][scope]) {
+      const target = path.join(base, name);
+      const prior = existing?.installs?.find((install) => install.path === target);
+      if (prior?.mode === "external") throw new Error(`Externally managed skill: ${target}`);
+      targets.set(target, {
+        ...prior,
+        agent,
+        scope,
+        path: target,
+        projectRoot: scope === "project" ? projectRoot : undefined,
+      });
     }
-    await fs.copyFile(sourcePath, destPath);
   }
+  if (!targets.size) throw new Error("No install targets. Specify --agents.");
+  return [...targets.values()];
 }
 
-async function isSymlinkTo(targetDir: string, expectedSource: string): Promise<boolean> {
-  try {
-    const stat = await fs.lstat(targetDir);
-    if (!stat.isSymbolicLink()) {
-      return false;
-    }
-    const linkTarget = await fs.readlink(targetDir);
-    return linkTarget === expectedSource;
-  } catch {
-    return false;
-  }
-}
-
-async function createSymlink(sourceDir: string, targetDir: string): Promise<"created" | "exists"> {
-  if (await isSymlinkTo(targetDir, sourceDir)) {
-    return "exists";
-  }
-  await fs.symlink(sourceDir, targetDir, "dir");
-  return "created";
-}
-
-export type InstallResult = {
-  path: string;
-  mode: "symlink" | "copy" | "skipped";
-  error?: string;
+type CheckedInstall = {
+  install: SkillInstall;
+  current: "missing" | "symlink" | "copy";
+  legacyAlias: boolean;
 };
 
-export function buildSymlinkWarning(agent: string, results: InstallResult[]): string[] {
-  const skipped = results.filter((result) => result.mode === "skipped");
-  if (skipped.length === 0) {
-    return [];
-  }
-
-  const warnings: string[] = [];
-  for (const result of skipped) {
-    const skillName = path.basename(result.path);
-    const isExists = result.error?.includes("EEXIST");
-    if (isExists) {
-      warnings.push(
-        `  ⚠ ${skillName} (${agent}): already exists at target, remove manually or use --install-mode copy`
-      );
+// Old indexes include skipped targets. An index entry alone cannot establish ownership.
+export async function checkInstalls(
+  name: string,
+  installs: SkillInstall[]
+): Promise<CheckedInstall[]> {
+  const source = skillDir(name);
+  const projects = installs.some((i) => i.scope === "project") ? await loadProjects() : undefined;
+  const checked: CheckedInstall[] = [];
+  for (const install of installs) {
+    const { agent, scope, mode, path: target } = install;
+    const root = scope === "user" ? os.homedir() : install.projectRoot;
+    if (
+      !root ||
+      !path.isAbsolute(root) ||
+      path.resolve(root) !== root ||
+      (scope !== "project" && scope !== "user") ||
+      !isAgentId(agent) ||
+      mode === "external"
+    ) {
+      throw new Error(`Cannot manage this install: ${target}`);
+    }
+    const project = scope === "project" && projects ? findProject(projects, root) : undefined;
+    if (scope === "project" && !project) throw new Error(`Project not registered: ${root}`);
+    const paths = buildProjectAgentPaths(root, project);
+    const validPath = paths[agent][scope].some((base) => path.join(base, name) === target);
+    // Old releases also recorded Claude links for these agents. Never recreate them.
+    const legacyAlias =
+      !validPath &&
+      !mode &&
+      ["opencode", "cursor", "amp"].includes(agent) &&
+      agentPaths(root).claude[scope].some((base) => path.join(base, name) === target);
+    if (
+      (!validPath && !legacyAlias) ||
+      target === skillboxRoot() ||
+      target.startsWith(skillboxRoot() + path.sep)
+    ) {
+      throw new Error(`Invalid install path for ${agent}: ${target}`);
+    }
+    await checkParentDirectories(root, path.dirname(target));
+    const stat = await inspectPath(target);
+    if (!stat) {
+      checked.push({ install, current: "missing", legacyAlias });
+    } else if (
+      stat.isSymbolicLink() &&
+      (!mode || mode === "symlink") &&
+      path.resolve(path.dirname(target), await fs.readlink(target)) === source
+    ) {
+      checked.push({ install, current: "symlink", legacyAlias });
+    } else if (stat.isDirectory() && mode === "copy") {
+      await checkDirectory(target, install.copyChecksum);
+      checked.push({ install, current: "copy", legacyAlias });
     } else {
-      warnings.push(`  ⚠ ${skillName} (${agent}): ${result.error ?? "unknown error"}`);
+      throw new Error(
+        `Refusing to overwrite or remove an existing file, link or directory: ${target}`
+      );
     }
   }
-  return warnings;
+  return checked;
 }
 
-export async function installSkillToTargets(
-  skillName: string,
-  targets: string[],
-  config: SkillboxConfig
-): Promise<InstallResult[]> {
-  const sourceDir = skillDir(skillName);
-  const results: InstallResult[] = [];
-
-  for (const targetDir of targets) {
-    await ensureDir(path.dirname(targetDir));
-
-    if (config.installMode === "symlink") {
-      try {
-        const status = await createSymlink(sourceDir, targetDir);
-        results.push({ path: targetDir, mode: status === "exists" ? "symlink" : "symlink" });
-      } catch (error) {
-        const message = getErrorMessage(error, "unknown error");
-        results.push({ path: targetDir, mode: "skipped", error: message });
-      }
+export async function syncInstalls(skill: IndexedSkill, targets: CheckedInstall[]): Promise<void> {
+  const source = skillDir(skill.name);
+  const digest = await verifySkill(skill);
+  const { installMode } = await loadConfig();
+  for (const { install, current, legacyAlias } of targets) {
+    if (legacyAlias) continue;
+    const target = install.path;
+    const root = install.scope === "user" ? os.homedir() : install.projectRoot;
+    if (!root) throw new Error("Missing project root");
+    await checkParentDirectories(root, path.dirname(target));
+    if (current === "symlink") {
+      install.mode = "symlink";
       continue;
     }
-
-    await ensureDir(targetDir);
-    await copyFiles(sourceDir, targetDir);
-    results.push({ path: targetDir, mode: "copy" });
+    const mode = install.mode ?? installMode;
+    if (mode === "symlink") {
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.symlink(source, target, "dir");
+    } else if (mode === "copy") {
+      if (current !== "copy" || install.copyChecksum !== digest) {
+        install.copyChecksum = await writeDirectory(
+          target,
+          (dir) => fs.cp(source, dir, { recursive: true }),
+          current === "copy" ? install.copyChecksum : undefined
+        );
+      }
+    } else {
+      throw new Error(`Unsupported install mode for ${target}`);
+    }
+    install.mode = mode;
   }
-
-  return results;
 }
 
-export async function copySkillToInstallPaths(
-  skillName: string,
-  installPaths: string[]
-): Promise<void> {
-  const sourceDir = skillDir(skillName);
-  for (const installPath of installPaths) {
-    await ensureDir(installPath);
-    await copyFiles(sourceDir, installPath);
+export async function removeInstalls(name: string, installs: SkillInstall[]): Promise<string[]> {
+  const targets = await checkInstalls(name, installs);
+  const removed: string[] = [];
+  for (const { install, current, legacyAlias } of targets) {
+    if (current === "missing") continue;
+    if (current === "symlink") {
+      await fs.unlink(install.path);
+      if (!legacyAlias) install.mode = "symlink";
+    } else if (install.copyChecksum) {
+      await removeDirectory(install.path, install.copyChecksum);
+    }
+    removed.push(install.path);
   }
-}
-
-export type SyncTarget = {
-  agent: AgentId;
-  scope: "user" | "project";
-  path: string;
-};
-
-export function buildTargets(
-  agent: AgentId,
-  paths: AgentPathMap,
-  scope: "user" | "project"
-): SyncTarget[] {
-  const list = scope === "user" ? paths.user : paths.project;
-  return list.map((pathValue) => ({ agent, scope, path: pathValue }));
+  return removed;
 }
