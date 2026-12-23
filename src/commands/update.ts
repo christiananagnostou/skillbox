@@ -5,6 +5,7 @@ import { loadIndex, saveIndex, sortIndex } from "../lib/index.js";
 import { collectProjectSkills, formatInstallTarget, isProjectInstall } from "../lib/installs.js";
 import {
   isJsonEnabled,
+  printDiff,
   printFailure,
   printInfo,
   printJson,
@@ -162,7 +163,7 @@ function printUpdate(result: UpdateResult, dryRun: boolean): void {
       for (const file of files) printInfo(`    ${label.padEnd(10)}${file}`);
     }
   }
-  if (result.diff) printInfo("\n" + result.diff);
+  if (result.diff) printDiff(result.diff);
   if (result.rollbackAvailable) printInfo(`    Undo with skillbox rollback ${result.name}`);
   if (result.backup) printInfo(`    Legacy files saved to ${result.backup}`);
 }

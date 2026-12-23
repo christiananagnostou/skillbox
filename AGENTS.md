@@ -4,12 +4,12 @@ This file is for agentic coding tools operating in this repo. Keep output determ
 
 ## Build, Lint, Format, Test
 
-This project uses the Oxc suite for linting and formatting.
+Use Node.js 22.12 or later and npm. The project pins the development runtime in `.nvmrc` and uses Oxc for linting and formatting.
 
 ### Install
 
 ```bash
-npm install
+npm ci --ignore-scripts
 ```
 
 ### Build
@@ -38,8 +38,11 @@ npm run format:check
 ```bash
 npm test           # Run all tests
 npm run test:watch # Watch mode
-npm run test:ci    # CI mode with JUnit output
+npm run test:ci    # Build and run the suite with JUnit output
+npm run test:package # After a build, install and exercise the npm tarball
 ```
+
+Use temporary homes for CLI tests. The [test guide](docs/testing.md) covers fixtures and package checks. Do not run test installs against personal agent directories.
 
 Run a single test file:
 
@@ -93,8 +96,8 @@ npx vitest run -t "config"
 ### CLI Patterns
 
 - Commands should support `--json` output.
-- Use shared helpers: `handleCommandError`, `printList`, `printGroupList`, `grouping` utilities.
-- Keep output stable and concise for agent usage.
+- Use `src/lib/output.ts` for terminal output and `src/lib/source-grouping.ts` for list, status, and update grouping.
+- Keep the [v1 JSON contract](docs/cli.md#json-output) stable. Keep terminal colors, progress and onboarding text out of JSON.
 
 ### Data and Paths
 
@@ -104,9 +107,10 @@ npx vitest run -t "config"
 
 ### Project Scoping
 
-- Default scope is `project` unless `--global` or config overrides.
+- The default config sets `defaultScope` to `user`. A `project` setting changes the default, and `--global` selects user scope for one install.
 - Use `resolveRuntime` and `ensureProjectRegistered` to resolve scope.
-- Use `buildProjectAgentPaths` for agent path overrides.
+- Use `buildProjectAgentPaths` for agent path overrides. Keep [agent directories](docs/paths.md) in sync with `src/lib/agents.ts`. Preserve recorded legacy paths and deduplicate shared targets.
+- Keep previews free of filesystem writes, including onboarding, project registration, indexes and backups.
 
 ### Parsing and Metadata
 
@@ -120,14 +124,13 @@ npx vitest run -t "config"
 
 ### CI Notes
 
-- CI runs oxlint, oxfmt, and `npm run build`.
+- CI runs lint, formatting, a build and tests on Linux with Node 22, 24 and LTS. The packed CLI lifecycle also runs on macOS and Windows.
 - Add new scripts to `package.json` and keep CI in sync.
 
 ## Repository Conventions
 
 - Avoid new tooling unless required.
-- Add TODOs for missing pieces (tests, registry, etc.).
-- Keep documentation in `docs/` aligned with CLI behavior.
+- Keep the README, `docs/`, and `skills/skillbox/SKILL.md` aligned with CLI behavior.
 
 ## Cursor / Copilot Rules
 

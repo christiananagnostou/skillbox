@@ -54,6 +54,12 @@ repository("demo/bundle", {
   "references/example.txt": "Example",
 });
 const changed = process.env.SKILLBOX_TEST_FILES === "changed";
+repository("demo/changelog", {
+  "SKILL.md": skill("changelog"),
+  "scripts/log.sh": changed
+    ? "#!/bin/sh\ngit log --oneline --no-merges\n"
+    : "#!/bin/sh\ngit log --oneline\n",
+});
 repository("demo/tools", {
   "skills/tool/SKILL.md": skill("tool"),
   "skills/tool/scripts/tool": changed ? "second" : "first",

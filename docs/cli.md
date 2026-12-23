@@ -23,6 +23,28 @@ During initial setup, Skillbox saves the agents it detects in `~/.config/skillbo
 - `--agents claude,codex` selects the agents for an install. Without it, Skillbox uses the configured agents.
 - Skillbox uses [symlinks on macOS and Linux and copies on Windows](storage.md) by default.
 
+## Install your first skill
+
+Try the [Skillbox guide](../skills/skillbox/SKILL.md) with Codex. Preview the files and destination first. These examples use Bash or Zsh.
+
+```bash
+skillbox add --dry-run --agents codex \
+  christiananagnostou/skillbox
+```
+
+Follow the **Review** link to read the files at that commit. Check **Target** before installing. Codex uses `~/.agents/skills/` by default, which [other agents can read](paths.md). To choose another agent, replace `codex` in both commands.
+
+Replace `COMMIT_SHA` with the full **Commit** value from the preview to install exactly what you reviewed.
+
+```bash
+skillbox add --agents codex \
+  --revision COMMIT_SHA \
+  christiananagnostou/skillbox
+skillbox show skillbox
+```
+
+For another repository, use `skillbox add owner/repo --list` to see its skills. If it has more than one, use `--skill NAME` to select one.
+
 ## Reviewing sources
 
 Check the full repository owner and name or the URL, then review the instructions and any scripts at the source before installing or updating. `--list` shows names only. A branch can change between review and installation. For a specific GitHub revision, use a folder URL of the form `https://github.com/owner/repo/tree/<commit>/skills/<name>`. Future checks and updates will use that same revision.
@@ -107,7 +129,8 @@ skillbox update --all --project /path/to/repo --dry-run
 
 - Supply exactly one name or `--all`. Local and disabled entries are skipped.
 - `--dry-run` reads local files and contacts the source without changing the index, backups, or installs. It lists changed paths and affected targets. It does not show file contents or pin the next update to the previewed revision.
-- `skillbox update my-skill --diff` implies `--dry-run` and shows a unified text diff, including scripts and removed files. Binary files, files larger than 256 KiB and very large edits get a notice instead. Check those files separately. In JSON, read `data.results[].diff` and the GitHub `revision`. Apply with `skillbox update my-skill --revision <sha>`.
+- `skillbox update my-skill --diff` implies `--dry-run` and shows a unified text diff, including scripts and removed files. Color terminals highlight additions, removals and line ranges. Set `NO_COLOR=1` for plain text. Binary files, files larger than 256 KiB and very large edits get a notice instead. Check those files separately.
+- In JSON, read the plain diff in `data.results[].diff` and the GitHub `revision`. Apply with `skillbox update my-skill --revision <sha>`.
 - Updates replace the shared stored files when they change and refresh selected installs as needed. All symlinks see the shared version, even with `--project`. A missing link or stale managed copy can need a refresh even when the stored files are current. See [project scope](scope.md).
 - In JSON, `data.results` records a status of `would-update`, `updated`, `unchanged`, `skipped`, or `failed` per skill. Successful checks include `location`, `targets`, and relative paths in `changes.added`, `changes.modified`, and `changes.removed`. Preview counts appear in `data.wouldUpdate`.
 

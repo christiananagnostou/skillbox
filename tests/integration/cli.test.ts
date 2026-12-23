@@ -6,6 +6,17 @@ import { TEST_URLS } from "../helpers/fixtures.js";
 import { testEnv } from "../setup.js";
 
 describe("CLI errors and first run", () => {
+  it("keeps output concise until it finds agents and reports saved defaults once", async () => {
+    const home = testEnv.projectDir;
+    const options = { env: { HOME: home, USERPROFILE: home } };
+    const list = async () => (await runCliSuccess(["list"], options)).stdout;
+    expect(await list()).toBe("No skills installed.");
+    expect(await list()).toBe("No skills installed.");
+    await fs.mkdir(path.join(home, ".claude"));
+    expect(await list()).toBe("Detected agents: claude\nNo skills installed.");
+    expect(await list()).toBe("No skills installed.");
+  });
+
   it("emits a single JSON value without a welcome banner", async () => {
     await fs.unlink(path.join(testEnv.configDir, "config.json"));
     const result = await runCliSuccess(["config", "get", "--json"]);

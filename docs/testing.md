@@ -1,6 +1,8 @@
 # Testing Skillbox
 
-Use Node.js 22.12 or newer. Run these checks from the repository root.
+Use Node.js 22.12 or newer. To work on the CLI, clone [christiananagnostou/skillbox](https://github.com/christiananagnostou/skillbox) and enter the repository. Run `nvm use` if you use nvm. After installing dependencies, `npm run dev --silent -- --help` builds and runs the local CLI.
+
+Run these checks from the repository root.
 
 ```bash
 npm ci --ignore-scripts
@@ -12,7 +14,35 @@ npm run test:package
 
 The test script builds the CLI and writes a JUnit report. Use `npm test` for a shorter report. The integration suite runs in temporary homes with GitHub and direct URL responses supplied by [mock-fetch.mjs](../tests/helpers/mock-fetch.mjs).
 
-The package check installs the npm tarball in a temporary directory and runs commands against fixtures in an isolated home. CI runs this lifecycle on Linux, macOS, and Windows. The full integration suite runs on Linux with Node 22, 24, and the current LTS release.
+The package check installs the npm tarball in a temporary directory and runs commands against fixtures in an isolated home. CI runs this lifecycle on Linux, Intel macOS, and Windows. On Apple Silicon, run `npm run test:package` after building to check the ARM64 package lifecycle locally. The full integration suite runs on Linux with Node 22, 24, and the current LTS release.
+
+## README example
+
+The [README diff](../README.md#review-an-update) shows two lines from a simulated GitHub update. Only `scripts/log.sh` changes. The new command omits merge commits. Run this POSIX shell example after `npm run build` to see the source, commit and full target path alongside the diff.
+
+```bash
+(
+  set -eu
+  cli="$PWD/dist/cli.js"
+  export NODE_OPTIONS="--import=$PWD/tests/helpers/mock-fetch.mjs"
+  export GITHUB_TOKEN=fixture
+  HOME="$(mktemp -d)"
+  export HOME
+  cd "$HOME"
+  mkdir .claude
+  "$cli" add demo/changelog --agents claude
+  SKILLBOX_TEST_FILES=changed "$cli" update changelog --diff
+)
+```
+
+```diff
+--- a/scripts/log.sh
++++ b/scripts/log.sh
+@@ -1,2 +1,2 @@
+ #!/bin/sh
+-git log --oneline
++git log --oneline --no-merges
+```
 
 ## Manual smoke test
 
@@ -63,5 +93,5 @@ Expect an outdated skill, three previewed file changes, one update, then no pend
 
 - [Selection and previews](../tests/integration/preview.test.ts) cover explicit bulk actions, nested skills, changed supporting files, incomplete downloads, and project scope. Test both copy and symlink modes when changing sync.
 - [Integration tests](../tests/integration/) cover direct URLs, local import, agent filters, first-run configuration, project overrides, conflict handling, legacy backups, and partial failures. Keep JSON errors machine-readable and check exit codes.
-- For a live check, use a disposable home and project. Run the [quick start](../README.md#get-started) against an inspected source. Check the stored source and selected agent paths, then preview an update. Never use personal skill folders for removal tests.
+- For a live check, use a disposable home and project. Follow [Install your first skill](cli.md#install-your-first-skill). Check the stored source and selected agent paths, then preview an update. Never use personal skill folders for removal tests.
 - Before releasing, install the result of `npm pack` under a temporary prefix and repeat the smoke test using its `node_modules/.bin/skillbox` executable.
