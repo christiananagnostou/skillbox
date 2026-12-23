@@ -1,7 +1,9 @@
-import chalk from "chalk";
-import type { Command } from "commander";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { styleText } from "node:util";
+
+import type { Command } from "commander";
+
 import { handleCommandError } from "../lib/command.js";
 import { loadIndex } from "../lib/index.js";
 import { formatInstallTarget } from "../lib/installs.js";
@@ -58,9 +60,9 @@ export function registerShow(program: Command): void {
         }
 
         // Header
-        printInfo(chalk.bold(indexed.disabled ? `${name} [disabled]` : name));
+        printInfo(styleText("bold", indexed.disabled ? `${name} [disabled]` : name));
         if (metadata.description) {
-          printInfo(chalk.dim(metadata.description));
+          printInfo(styleText("dim", metadata.description));
         }
         printInfo("");
 
@@ -88,7 +90,7 @@ export function registerShow(program: Command): void {
 
         // Content
         printInfo("");
-        printInfo(chalk.dim("─".repeat(40)));
+        printInfo(styleText("dim", "─".repeat(40)));
         printInfo(content.trim());
       } catch (error) {
         handleCommandError(options, "show", error);

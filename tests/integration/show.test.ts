@@ -47,6 +47,7 @@ describe("show command", () => {
     const result = await runCli(["show", "show-skill"]);
 
     expect(result.exitCode).toBe(0);
+    expect(result.stdout).not.toContain("\u001b[");
     expect(result.stdout).toContain("show-skill");
     expect(result.stdout).toContain("Source: local");
     expect(result.stdout).toContain("Updated:");
@@ -55,6 +56,7 @@ describe("show command", () => {
   it("shows error for non-existent skill", async () => {
     const result = await runCli(["show", "nonexistent-skill"]);
 
+    expect(result.stderr).not.toContain("\u001b[");
     expect(result.stdout + result.stderr).toMatch(/not found|error/i);
   });
 
