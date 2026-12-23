@@ -50,6 +50,7 @@ export function registerShow(program: Command): void {
               disabled: indexed.disabled,
               checksum: indexed.checksum,
               updatedAt: indexed.updatedAt,
+              previous: indexed.previous,
               installs: indexed.installs ?? [],
               subcommands,
               extraFiles,
@@ -70,6 +71,11 @@ export function registerShow(program: Command): void {
         printInfo(`Source: ${formatSource(indexed.source)}`);
         if (indexed.source.revision) printInfo(`Commit: ${indexed.source.revision}`);
         printInfo(`Updated: ${indexed.updatedAt}`);
+
+        if (indexed.previous)
+          printInfo(
+            `Previous: ${indexed.previous.revision ?? indexed.previous.updatedAt} (skillbox rollback ${name})`
+          );
 
         // Installs
         const installs = indexed.installs ?? [];

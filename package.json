@@ -1,6 +1,6 @@
 {
   "name": "skillbox",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Local CLI to install, review, and update SKILL.md agent skills for Claude Code, Codex, Cursor, and OpenCode.",
   "keywords": [
     "agent-skills",

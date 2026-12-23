@@ -6,6 +6,7 @@ import { isProjectInstall } from "../lib/installs.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
 import { inspectPath, removeDirectory } from "../lib/managed-files.js";
 import { backupLegacySkill, checkStore, skillDir, verifySkill } from "../lib/skill-store.js";
+import { checkPrevious, discardPrevious } from "../lib/rollback.js";
 import { removeInstalls } from "../lib/sync.js";
 import type { SkillInstall } from "../lib/types.js";
 
@@ -82,6 +83,7 @@ export function registerRemove(program: Command): void {
           !projectRoot && (await inspectPath(skillDir(name)))
             ? await verifySkill(skill)
             : undefined;
+        if (!projectRoot) await checkPrevious(name, skill.previous);
         const backup = checksum ? await backupLegacySkill(skill, checksum) : undefined;
         const removedPaths = await removeInstalls(name, managed);
         const removed = managed.filter((install) => removedPaths.includes(install.path));
@@ -102,6 +104,7 @@ export function registerRemove(program: Command): void {
         }
 
         await saveIndex(sortIndex(index));
+        if (!projectRoot && skill.previous) await discardPrevious(name, skill.previous);
 
         if (isJsonEnabled(options)) {
           printJson({

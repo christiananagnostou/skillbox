@@ -22,7 +22,15 @@ export type SkillMetadata = {
   updatedAt: string;
 };
 
+export type PreviousVersion = {
+  treeChecksum: string;
+  checksum: string;
+  updatedAt: string;
+  revision?: string;
+};
+
 export type IndexedSkill = {
+  previous?: PreviousVersion;
   name: string;
   source: SkillSource;
   checksum: string;

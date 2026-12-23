@@ -27,19 +27,24 @@ Run the whole block in a POSIX shell. It uses the compiled CLI and a temporary h
   cd "$HOME"
   "$cli" --version
   "$cli" add demo/tools --list
+  "$cli" add demo/tools --skill tool --agents codex --dry-run
   "$cli" add demo/tools --skill tool --agents codex
   "$cli" list
   "$cli" show tool
   export SKILLBOX_TEST_FILES=changed
   "$cli" status
   cp .config/skillbox/index.json before.json
-  "$cli" update tool --dry-run
+  "$cli" update tool --diff
   cmp before.json .config/skillbox/index.json
   test -f .codex/skills/tool/references/old.txt
   "$cli" update tool --json
   test -f .codex/skills/tool/assets/new.bin
   test ! -e .codex/skills/tool/references/old.txt
   "$cli" update --all --dry-run
+  "$cli" rollback tool --dry-run
+  SKILLBOX_TEST_OFFLINE=1 "$cli" rollback tool
+  test -f .codex/skills/tool/references/old.txt
+  test ! -e .codex/skills/tool/assets/new.bin
   "$cli" disable tool
   test ! -e .codex/skills/tool
   "$cli" enable tool
@@ -49,7 +54,7 @@ Run the whole block in a POSIX shell. It uses the compiled CLI and a temporary h
 )
 ```
 
-Expect an outdated skill, three previewed file changes, one update, then no pending changes. The last list should be empty.
+Expect an outdated skill, three previewed file changes, one update, then no pending changes. Rollback restores the removed file offline. The last list should be empty.
 
 ## Regression coverage
 

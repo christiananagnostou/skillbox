@@ -105,6 +105,12 @@ skillbox update --all --project /path/to/repo --dry-run
 - Updates replace the shared stored files when they change and refresh selected installs as needed. All symlinks see the shared version, even with `--project`. A missing link or stale managed copy can need a refresh even when the stored files are current. See [project scope](scope.md).
 - In JSON, `data.results` records a status of `would-update`, `updated`, `unchanged`, `skipped`, or `failed` per skill. Successful checks include `location`, `targets`, and relative paths in `changes.added`, `changes.modified`, and `changes.removed`. Preview counts appear in `data.wouldUpdate`.
 
+### skillbox rollback <name>
+
+Restore the previous local version of one GitHub or URL skill without contacting the source. Requires a file-changing update made with v0.6.0 or later. `show` displays the saved version. Preview the restore with `skillbox rollback my-skill --dry-run`, then run `skillbox rollback my-skill`. Use `--json` for `dryRun`, `restored`, `updatedAt`, `targets`, `disabled`, and the previous GitHub `revision` when known.
+
+This affects all managed targets, including copies in other projects. A disabled skill stays disabled. Local edits block restoration. A successful restore uses up the one saved version and keeps tracking the configured source. [Storage and recovery](storage.md#undoing-an-update) explains when saved files are replaced or discarded.
+
 ### skillbox disable <name> and skillbox enable <name>
 
 Disable removes verified managed links or copies across scopes and keeps the canonical skill. Enable restores those targets. Neither operation overwrites a conflicting folder.

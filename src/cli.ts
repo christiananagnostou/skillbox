@@ -11,6 +11,7 @@ import { registerList } from "./commands/list.js";
 import { registerMeta } from "./commands/meta.js";
 import { registerProject } from "./commands/project.js";
 import { registerRemove } from "./commands/remove.js";
+import { registerRollback } from "./commands/rollback.js";
 import { registerShow } from "./commands/show.js";
 import { registerStatus } from "./commands/status.js";
 import { registerUpdate } from "./commands/update.js";
@@ -24,7 +25,8 @@ if (json) {
   program.exitOverride().configureOutput({ writeErr: () => {} });
 }
 program.hook("preAction", async (_, action) => {
-  if (action.name() === "update" || action.opts().list || action.opts().dryRun) return;
+  if (["update", "rollback"].includes(action.name()) || action.opts().list || action.opts().dryRun)
+    return;
   await runOnboarding(json);
 });
 
@@ -39,6 +41,7 @@ registerShow(program);
 registerAdd(program);
 registerStatus(program);
 registerUpdate(program);
+registerRollback(program);
 registerDisable(program);
 registerEnable(program);
 registerRemove(program);

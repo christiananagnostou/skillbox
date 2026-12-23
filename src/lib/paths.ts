@@ -9,6 +9,12 @@ export function skillboxSkillsDir(): string {
   return path.join(skillboxRoot(), "skills");
 }
 
+export function rollbackPath(name: string, digest: string): string {
+  assertSkillName(name);
+  if (!/^[0-9a-f]{64}$/.test(digest)) throw new Error("Invalid rollback checksum.");
+  return path.join(skillboxRoot(), "rollback", name, digest);
+}
+
 export function skillboxIndexPath(): string {
   return path.join(skillboxRoot(), "index.json");
 }

@@ -99,13 +99,14 @@ export async function checkDirectory(
 export async function writeDirectory(
   target: string,
   populate: (directory: string) => Promise<void>,
-  previousChecksum?: string
+  previousChecksum?: string,
+  retainAt?: string
 ): Promise<string> {
   const parent = path.dirname(target);
   await fs.mkdir(parent, { recursive: true });
   const temp = await fs.mkdtemp(path.join(parent, ".skillbox-"));
   const next = path.join(temp, "new");
-  const backup = path.join(temp, "old");
+  const backup = retainAt ?? path.join(temp, "old");
   let keepBackup = false;
   try {
     await fs.mkdir(next);
@@ -113,6 +114,12 @@ export async function writeDirectory(
     const checksum = await treeChecksum(next);
     if (previousChecksum) {
       await checkDirectory(target, previousChecksum);
+      if (retainAt) {
+        await checkParentDirectories(os.homedir(), path.dirname(retainAt));
+        if (await inspectPath(retainAt))
+          throw new Error(`Rollback directory already exists: ${retainAt}`);
+        await fs.mkdir(path.dirname(retainAt), { recursive: true });
+      }
       await fs.rename(target, backup);
       keepBackup = true;
     } else if (await inspectPath(target)) {
