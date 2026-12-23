@@ -81,13 +81,15 @@ export async function treeChecksum(directory: string, onFile?: VisitFile): Promi
   return hash.digest("hex");
 }
 
+export class ModifiedDirectoryError extends Error {}
+
 export async function checkDirectory(
   directory: string,
   expected?: string,
   onFile?: VisitFile
 ): Promise<void> {
   if (!expected || (await treeChecksum(directory, onFile)) !== expected) {
-    throw new Error(
+    throw new ModifiedDirectoryError(
       `Refusing to change an unverified or modified directory: ${directory}. Move it aside first.`
     );
   }

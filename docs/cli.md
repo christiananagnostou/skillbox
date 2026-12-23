@@ -21,6 +21,10 @@ During initial setup, Skillbox saves the agents it detects in `~/.config/skillbo
 
 Check the full repository owner and name or the URL, then review the instructions and any scripts at the source before installing or updating. `--list` shows names only. A branch can change between review and installation. For a specific GitHub revision, use a folder URL of the form `https://github.com/owner/repo/tree/<commit>/skills/<name>`. Future checks and updates will use that same revision.
 
+Use `add --dry-run` to inspect the source and install targets without writing configuration, registering projects, or installing files. The review link opens the selected folder at the resolved GitHub commit. In JSON, `data.plans[]` includes `action`, `source`, `files`, `scripts` (files under a scripts directory), `executables`, and `targets`. A link action reuses the stored version. These labels describe file paths and Git mode bits. Other files can contain commands too.
+
+Pass the full SHA in `--revision <sha>` to a GitHub add or a single-skill update to use that commit once. The original branch stays configured for later checks. A pinned commit URL cannot be redirected with this option. Direct URLs fetch Markdown again when applied and cannot be pinned by Skillbox.
+
 Remote installs, repository listings, checks, and updates contact the source. For GitHub API and raw file requests, Skillbox can authenticate using `GITHUB_TOKEN`, `GH_TOKEN`, or the GitHub CLI. Source locations are saved locally, so keep credentials out of URLs.
 
 ## Commands
@@ -80,6 +84,8 @@ Read the stored instructions, source, recorded targets, and top-level supporting
 
 Check the stored skills against their recorded sources. For GitHub, Skillbox compares `SKILL.md` and supporting files, including executable flags on macOS and Linux. Direct URLs track the Markdown alone. Disabled remote skills are checked. Local imports are untracked. A failed check preserves the last successful check time.
 
+The summary counts skills. A skill can have both an upstream update and a missing install. Healthy rows are omitted. In `status --json`, check `data.skills[].installIssues` for paths marked `missing`, `stale`, `modified`, or `conflict`. Missing and stale targets can be refreshed by updating a remote skill. Back up local edits before resolving conflicts. A changed canonical directory fails verification and sets `locallyModified`.
+
 In `status --json`, use `data.skills[].outdated` and `changes` to detect file changes. The compatibility fields `localChecksum` and `remoteChecksum` cover only the Markdown. Check `error` before treating a skill as current.
 
 ### skillbox update <name> or skillbox update --all
@@ -95,6 +101,7 @@ skillbox update --all --project /path/to/repo --dry-run
 
 - Supply exactly one name or `--all`. Local and disabled entries are skipped.
 - `--dry-run` reads local files and contacts the source without changing the index, backups, or installs. It lists changed paths and affected targets. It does not show file contents or pin the next update to the previewed revision.
+- `skillbox update my-skill --diff` implies `--dry-run` and shows a unified text diff, including scripts and removed files. Binary files, files larger than 256 KiB and very large edits get a notice instead. Check those files separately. In JSON, read `data.results[].diff` and the GitHub `revision`. Apply with `skillbox update my-skill --revision <sha>`.
 - Updates replace the shared stored files when they change and refresh selected installs as needed. All symlinks see the shared version, even with `--project`. A missing link or stale managed copy can need a refresh even when the stored files are current. See [project scope](scope.md).
 - In JSON, `data.results` records a status of `would-update`, `updated`, `unchanged`, `skipped`, or `failed` per skill. Successful checks include `location`, `targets`, and relative paths in `changes.added`, `changes.modified`, and `changes.removed`. Preview counts appear in `data.wouldUpdate`.
 

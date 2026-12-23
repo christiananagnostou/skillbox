@@ -1,5 +1,5 @@
 import type { Command } from "commander";
-import { addSkill } from "../lib/add-skill.js";
+import { addSkill, previewAdd, printAddPreview } from "../lib/add-skill.js";
 import { handleCommandError } from "../lib/command.js";
 import { fetchText } from "../lib/fetcher.js";
 import { collect } from "../lib/fs-utils.js";
@@ -19,6 +19,11 @@ export function registerAdd(program: Command): void {
     .option("--agents <list>", "Comma-separated agents (defaults to configured agents)")
     .option("--skill <skill>", "Select a repository skill by name (repeatable)", collect)
     .option("--all", "Install all skills in the repository")
+    .option("--dry-run", "Preview files and install targets without writing")
+    .option(
+      "--revision <sha>",
+      "Install a reviewed GitHub commit while tracking the original source"
+    )
     .option("--list", "List repository skill names without installing")
     .option("--json", "JSON output")
     .action(async (url, options) => {
@@ -26,12 +31,15 @@ export function registerAdd(program: Command): void {
         if ([options.list, options.skill, options.all].filter(Boolean).length > 1) {
           throw new Error("Choose one of --list, --skill, or --all.");
         }
+        if (options.list && options.dryRun) throw new Error("Choose --list or --dry-run.");
+        if (options.revision !== undefined && !isRepoUrl(url))
+          throw new Error("--revision requires a GitHub repository.");
         if (options.list || options.skill || options.all || isRepoUrl(url)) {
           await handleRepoInstall(url, options);
           return;
         }
 
-        const showProgress = !isJsonEnabled(options);
+        const showProgress = !options.dryRun && !isJsonEnabled(options);
         const inferred = inferNameFromUrl(url);
         const displayName = options.name ?? inferred ?? "skill";
 
@@ -57,7 +65,22 @@ export function registerAdd(program: Command): void {
 
         const metadata = buildMetadata(parsed, { type: "url", url }, skillName);
 
-        const installs = await addSkill(await loadIndex(), metadata, skillMarkdown, options);
+        const index = await loadIndex();
+        if (options.dryRun) {
+          const preview = await previewAdd(index, metadata, options);
+          if (options.json)
+            printJson({
+              ok: true,
+              command: "add",
+              data: { dryRun: true, plans: [preview], failed: [] },
+            });
+          else {
+            printAddPreview(preview);
+            printInfo("No changes made.");
+          }
+          return;
+        }
+        const installs = await addSkill(index, metadata, skillMarkdown, options);
 
         if (isJsonEnabled(options)) {
           printJson({

@@ -68,6 +68,7 @@ export function registerShow(program: Command): void {
 
         // Metadata
         printInfo(`Source: ${formatSource(indexed.source)}`);
+        if (indexed.source.revision) printInfo(`Commit: ${indexed.source.revision}`);
         printInfo(`Updated: ${indexed.updatedAt}`);
 
         // Installs

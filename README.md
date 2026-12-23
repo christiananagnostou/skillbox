@@ -13,17 +13,17 @@ Install the CLI with Node.js 22.12 or later. Then list this repository’s skill
 
 ```bash
 npm install -g skillbox
-skillbox add christiananagnostou/skillbox --list
+skillbox add christiananagnostou/skillbox --skill skillbox --agents codex --dry-run
 ```
 
-`--list` shows names only. Check the repository owner and [read the skill’s files](https://github.com/christiananagnostou/skillbox/tree/main/skills/skillbox). This example installs the Skillbox guide for Codex and shows the installed instructions.
+The preview shows the GitHub commit, files, scripts, and destination paths without writing anything. Follow the review link to read the files at that commit. Replace `COMMIT_SHA` below with the full SHA from the preview.
 
 ```bash
-skillbox add christiananagnostou/skillbox --skill skillbox --agents codex
+skillbox add christiananagnostou/skillbox --skill skillbox --agents codex --revision COMMIT_SHA
 skillbox show skillbox
 ```
 
-If a repository has multiple skills, select one with `--skill` or repeat the flag to select several. Only `--all` installs every skill in a multi-skill repository. Use `--agents claude,codex` to share it with both agents. The default is a user-level install for the agents saved in your config on first run. Check those defaults with `skillbox config get`.
+Use `skillbox add owner/repo --list` to see names. If a repository has multiple skills, select one with `--skill` or repeat the flag to select several. Only `--all` installs every skill in a multi-skill repository. Use `--agents claude,codex` to share it with both agents. The default is a user-level install for the agents saved in your config on first run. Check those defaults with `skillbox config get`.
 
 ## What Skillbox does with your files
 
@@ -35,11 +35,11 @@ If a repository has multiple skills, select one with `--skill` or repeat the fla
 
 ```bash
 skillbox status
-skillbox update skillbox --dry-run
-skillbox update skillbox
+skillbox update skillbox --diff
+skillbox update skillbox --revision COMMIT_SHA
 ```
 
-The preview lists the source, affected agent paths, and files that would be added, changed, or removed. It leaves your files and index untouched. Read the changes at the source before running the last command. An update checks the source again, so a moving branch can change between commands. Use a [commit URL](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md#reviewing-sources) to stay on a specific revision.
+`status` summarizes current skills and shows what needs attention, including missing installs and edited copies. `--diff` previews text and permission changes without applying them. It flags binary and large files for separate review. Use the commit from this update preview to apply exactly what you reviewed. Future checks still follow the branch.
 
 **Review the instructions and scripts before installing or updating.** Your agent can follow those instructions and run commands with its permissions. Skillbox does not vet publishers, scan for malware, or sandbox your agent.
 
@@ -50,7 +50,7 @@ The preview lists the source, affected agent paths, and files that would be adde
 | `skillbox list`           | List skills on this machine                                    |
 | `skillbox show <name>`    | Read the installed instructions, source, and recorded targets  |
 | `skillbox status`         | Check for changes to instructions and supporting files         |
-| `skillbox update <name>`  | Refresh one skill after reviewing it with `--dry-run`          |
+| `skillbox update <name>`  | Refresh one skill after reviewing it with `--diff`             |
 | `skillbox disable <name>` | Remove managed links and copies while keeping the stored skill |
 | `skillbox enable <name>`  | Restore those links and copies                                 |
 | `skillbox remove <name>`  | Remove the stored skill and its managed installs               |

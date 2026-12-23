@@ -1,4 +1,4 @@
-import { addSkill } from "../lib/add-skill.js";
+import { addSkill, previewAdd, printAddPreview, type AddPreview } from "../lib/add-skill.js";
 import { getErrorMessage, handleCommandError } from "../lib/command.js";
 import { parseRepoRef } from "../lib/github.js";
 import { loadIndex } from "../lib/index.js";
@@ -21,6 +21,8 @@ import type { SkillSource } from "../lib/types.js";
 
 export type RepoAddOptions = {
   global?: boolean;
+  dryRun?: boolean;
+  revision?: string;
   name?: string;
   agents?: string;
   json?: boolean;
@@ -42,7 +44,7 @@ export function isRepoUrl(input: string): boolean {
 }
 
 export async function handleRepoInstall(input: string, options: RepoAddOptions): Promise<void> {
-  const { ref, skills, tree } = await listRepoSkills(input);
+  const { ref, skills, tree, revision } = await listRepoSkills(input, options.revision);
   const repo = `${ref.owner}/${ref.repo}`;
   const skillNames = skills.map((skill) => skill.name).sort();
 
@@ -85,6 +87,7 @@ export async function handleRepoInstall(input: string, options: RepoAddOptions):
     throw new Error("Ambiguous skill names. Use a GitHub tree URL for a specific skill folder.");
   }
 
+  const plans: AddPreview[] = [];
   const summary: RepoInstallSummary = {
     installed: [],
     updated: [],
@@ -93,15 +96,17 @@ export async function handleRepoInstall(input: string, options: RepoAddOptions):
     failed: [],
   };
   const index = await loadIndex();
-  if (!options.json) printInfo(`Adding ${total} skill${total === 1 ? "" : "s"} from ${repo}...\n`);
+  if (!options.json && !options.dryRun)
+    printInfo(`Adding ${total} skill${total === 1 ? "" : "s"} from ${repo}...\n`);
   for (const [i, skill] of selectedSkills.entries()) {
     const name = options.name ?? skill.name;
-    if (!options.json) startSpinner(`${name} (${i + 1}/${total})`);
+    if (!options.json && !options.dryRun) startSpinner(`${name} (${i + 1}/${total})`);
     try {
       const source: SkillSource = {
         type: "git",
         repo,
         ref: ref.ref,
+        revision,
         path: [ref.path, skill.path].filter(Boolean).join("/") || undefined,
       };
       const files = repoFiles(source, tree);
@@ -109,6 +114,12 @@ export async function handleRepoInstall(input: string, options: RepoAddOptions):
       const parsed = parseSkillMarkdown(markdown);
       if (!parsed.description) throw new Error("Skill frontmatter missing description.");
       const metadata = buildMetadata(parsed, source, name);
+      if (options.dryRun) {
+        const plan = await previewAdd(index, metadata, options, files);
+        plans.push(plan);
+        if (!options.json) printAddPreview(plan);
+        continue;
+      }
       const existing = index.skills.some((entry) => entry.name === name);
       await addSkill(index, metadata, markdown, options, (directory) =>
         writeRepoExtras(source, directory, files)
@@ -123,7 +134,9 @@ export async function handleRepoInstall(input: string, options: RepoAddOptions):
     }
   }
   stopSpinner();
-  const data = { repo, ...summary };
+  const data = options.dryRun
+    ? { repo, dryRun: true, plans, failed: summary.failed }
+    : { repo, revision, ...summary };
   if (summary.failed.length) {
     const message =
       summary.failed.length === 1
@@ -134,6 +147,10 @@ export async function handleRepoInstall(input: string, options: RepoAddOptions):
   }
   if (options.json) {
     printJson({ ok: true, command: "add", data });
+    return;
+  }
+  if (options.dryRun) {
+    printInfo("No changes made.");
     return;
   }
   printInfo(`\nAdded ${total} skill${total === 1 ? "" : "s"} from ${repo}.`);

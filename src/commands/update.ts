@@ -29,6 +29,8 @@ type UpdateResult = {
   changes?: FileChanges;
   targets?: SkillInstall[];
   location?: string;
+  revision?: string;
+  diff?: string;
   error?: string;
   backup?: string;
 };
@@ -66,14 +68,19 @@ async function updateSkill(
   skill: IndexedSkill,
   projectRoot: string | null,
   dryRun: boolean,
-  loadTree: ReturnType<typeof createTreeLoader>
+  loadTree: ReturnType<typeof createTreeLoader>,
+  showDiff: boolean
 ): Promise<UpdateResult> {
-  const { name, source } = skill;
+  const { name } = skill;
   const selected = (install: SkillInstall) =>
     !projectRoot || (isProjectInstall(install) && install.projectRoot === projectRoot);
   const installs = skill.installs ?? [];
   const checked = await checkInstalls(name, installs.filter(selected));
-  const { previous, files, markdown, changes, outdated } = await planUpdate(skill, loadTree);
+  const { previous, files, markdown, changes, outdated, source, diff } = await planUpdate(
+    skill,
+    loadTree,
+    showDiff
+  );
   const parsed = parseSkillMarkdown(markdown);
   if (!parsed.description) throw new Error(`Skill ${name} is missing a description after update.`);
 
@@ -98,7 +105,15 @@ async function updateSkill(
       if (current === "symlink") targets.push(install);
     }
   }
-  const result = { name, source: source.type, changes, targets, location: describeSource(skill) };
+  const result = {
+    name,
+    source: source.type,
+    changes,
+    targets,
+    location: describeSource(skill),
+    revision: source.revision,
+    diff,
+  };
   if (!outdated && !targets.length) return { ...result, status: "unchanged" };
   if (dryRun) return { ...result, status: "would-update" };
 
@@ -127,11 +142,13 @@ async function updateSkill(
 function printUpdate(result: UpdateResult, dryRun: boolean): void {
   if (result.status === "unchanged") {
     printSkipped(result.name, "unchanged");
+    if (dryRun && result.revision) printInfo(`    Commit    ${result.revision}`);
     return;
   }
   printSuccess(result.name, dryRun ? "would update" : "updated");
   if (dryRun) {
     printInfo(`    Source    ${result.location}`);
+    if (result.revision) printInfo(`    Commit    ${result.revision}`);
     for (const target of result.targets ?? []) {
       printInfo(`    Target    ${target.agent}  ${target.path}`);
     }
@@ -141,6 +158,7 @@ function printUpdate(result: UpdateResult, dryRun: boolean): void {
       for (const file of files) printInfo(`    ${label.padEnd(10)}${file}`);
     }
   }
+  if (result.diff) printInfo("\n" + result.diff);
   if (result.backup) printInfo(`    Legacy files saved to ${result.backup}`);
 }
 
@@ -151,6 +169,8 @@ export function registerUpdate(program: Command): void {
     .description("Supply a name or --all. Preview the files and destinations with --dry-run.")
     .argument("[name]", "Skill to update across linked agents and projects")
     .option("--all", "Update all enabled remote skills")
+    .option("--diff", "Preview one skill with a unified text diff. Implies --dry-run")
+    .option("--revision <sha>", "Use a reviewed GitHub commit for this update")
     .option("--dry-run", "Show changes without writing files or refreshing installs")
     .option("--project <path>", "Select skills and copies in this project. Linked files are shared")
     .option("--json", "JSON output")
@@ -174,10 +194,14 @@ export function registerUpdate(program: Command): void {
         );
         if (name && !targets.length) throw new Error(`Skill not found: ${name}`);
 
-        const dryRun = Boolean(options.dryRun);
+        if (options.all && (options.diff || options.revision !== undefined))
+          throw new Error("Select one skill with --diff or --revision.");
+        if (options.revision !== undefined && targets[0]?.source.type !== "git")
+          throw new Error("--revision requires a GitHub source.");
+        const dryRun = Boolean(options.dryRun || options.diff);
         const results: UpdateResult[] = [];
         const human = !isJsonEnabled(options);
-        const loadTree = createTreeLoader();
+        const loadTree = createTreeLoader(options.revision);
         if (human && targets.length) {
           printInfo(
             `${dryRun ? "Previewing" : "Updating"} ${targets.length} skill${targets.length === 1 ? "" : "s"}...\n`
@@ -194,7 +218,13 @@ export function registerUpdate(program: Command): void {
           if (human) startSpinner(`${skill.name} (${i + 1}/${targets.length})`);
           const before = JSON.stringify(skill);
           try {
-            const result = await updateSkill(skill, projectRoot, dryRun, loadTree);
+            const result = await updateSkill(
+              skill,
+              projectRoot,
+              dryRun,
+              loadTree,
+              Boolean(options.diff)
+            );
             results.push(result);
             if (human) printUpdate(result, dryRun);
           } catch (error) {
