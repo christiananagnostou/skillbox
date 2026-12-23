@@ -2,9 +2,16 @@
 
 Run `skillbox --help` for the command list and `skillbox <command> --help` for options. Use `--json` in scripts and check [the result](#json-output) before continuing.
 
+## Upgrading from 0.3.x
+
+- For a repository with multiple skills, select one or more with `--skill`, or explicitly use `--all`. A single discovered skill still installs without a selector.
+- Replace bare `skillbox update` with `skillbox update <name>` or `skillbox update --all`. Add `--dry-run` to preview either operation.
+- `skillbox agent` and `skillbox convert` were removed. See the [Skillbox skill](../skills/skillbox/SKILL.md) for agent usage. Write a `SKILL.md` and import it to manage a local skill.
+- Existing metadata is preserved. The deprecated `skillbox meta set` command remains available for older scripts and reports `data.deprecated` in JSON.
+
 ## Defaults
 
-On first run, Skillbox saves the agents it detects in `~/.config/skillbox/config.json`. Use `skillbox config get` to see the current settings. If no agents were detected, specify `--agents` when installing.
+During initial setup, Skillbox saves the agents it detects in `~/.config/skillbox/config.json`. Use `skillbox config get` to see the current settings. If no agents were detected, specify `--agents` when installing.
 
 - Installs use [user scope](scope.md) by default. `--global` overrides a project default for one install.
 - `--agents claude,codex` selects the agents for an install. Without it, Skillbox uses the configured agents.
@@ -46,6 +53,8 @@ Examples:
 - skillbox add owner/repo --list
 - skillbox add https://github.com/org/repo --list
 - skillbox add owner/repo --skill linting --agents codex
+- skillbox add owner/repo --skill linting --skill formatting
+- skillbox add owner/repo --all
 - skillbox add https://github.com/org/repo/tree/main/skills/frontend-design
 
 Behavior:
@@ -53,25 +62,9 @@ Behavior:
 - Uses the GitHub tree API to discover skills.
 - A top-level `SKILL.md` uses its frontmatter name or the repository name. Use that name with `--skill`. An explicit `--name` overrides the installation name for a single selected skill.
 - Re-adding the same source reuses its installed version. A different source requires another name. See [upgrading existing installs](storage.md).
-- Installs all discovered skills by default, or use --skill to select specific ones.
-- Downloads supporting files from the skill directory, including scripts. For a top-level skill this can include files from the entire repository. Skillbox writes its own `skill.json`.
-- Tracks repo metadata so `skillbox update` refreshes from the repo.
-
-### skillbox convert <url>
-
-Save a source document and create a draft for manual editing. The `--agent` flag prints guidance for refining the draft.
-
-Examples:
-
-- skillbox convert https://example.com/blog-post
-- skillbox convert https://example.com/blog-post --agent
-- skillbox convert https://example.com/blog-post --name research-skill --output ./drafts
-
-Behavior:
-
-- Fetches content.
-- Writes a draft SKILL.md, skill.json, and source.txt into a new output directory.
-- If --agent is set, the agent should refine the draft and SKILL.md using source.txt.
+- Use `--list` to see names without installing. For multiple skills, choose `--skill <name>` (repeatable) or `--all`. These three options are mutually exclusive. If two skills have the same name, select an individual folder URL.
+- Includes supporting files and scripts under the selected directory, excluding nested skill directories. A top-level skill can include files throughout the repository. Skillbox generates its own `skill.json`.
+- Rejects incomplete tree listings, unsupported entries such as repository symlinks, and downloads that disagree with the GitHub file listing.
 
 ### skillbox list
 
@@ -85,33 +78,25 @@ Read the stored instructions, source, recorded targets, and top-level supporting
 
 ### skillbox status
 
-Compare the installed markdown checksum with the remote URL or Git `SKILL.md` at the recorded ref and path. Changes confined to supporting files do not affect this check. The check covers disabled remote skills too. Local skills are untracked. A failed check leaves the last successful check time intact.
+Check the stored skills against their recorded sources. For GitHub, Skillbox compares `SKILL.md` and supporting files, including executable flags on macOS and Linux. Direct URLs track the Markdown alone. Disabled remote skills are checked. Local imports are untracked. A failed check preserves the last successful check time.
 
-Examples:
+In `status --json`, use `data.skills[].outdated` and `changes` to detect file changes. The compatibility fields `localChecksum` and `remoteChecksum` cover only the Markdown. Check `error` before treating a skill as current.
 
-- skillbox status
-- skillbox status --json
+### skillbox update <name> or skillbox update --all
 
-Output includes:
+Preview one skill or all enabled remote skills. Review the source before applying the update.
 
-- name
-- source type
-- current checksum
-- remote checksum
-- outdated: true/false
+```bash
+skillbox update my-skill --dry-run
+skillbox update my-skill
+skillbox update --all --dry-run --json
+skillbox update --all --project /path/to/repo --dry-run
+```
 
-### skillbox update [name]
-
-Use `skillbox update <name>` after reviewing the upstream files. GitHub updates can add, replace, or remove scripts and other supporting files even when `status` reports no Markdown change. Omitting the name refreshes every enabled URL and Git skill, including those reported as current. Local and disabled entries are skipped.
-
-Examples:
-
-- skillbox update my-skill
-- skillbox update my-skill --project /path/to/repo
-
-Behavior:
-
-- Updates the shared canonical files and refreshes the selected installs. All symlinks see the shared version, even with `--project`. See [project scope](scope.md).
+- Supply exactly one name or `--all`. Local and disabled entries are skipped.
+- `--dry-run` reads local files and contacts the source without changing the index, backups, or installs. It lists changed paths and affected targets. It does not show file contents or pin the next update to the previewed revision.
+- Updates replace the shared stored files when they change and refresh selected installs as needed. All symlinks see the shared version, even with `--project`. A missing link or stale managed copy can need a refresh even when the stored files are current. See [project scope](scope.md).
+- In JSON, `data.results` records a status of `would-update`, `updated`, `unchanged`, `skipped`, or `failed` per skill. Successful checks include `location`, `targets`, and relative paths in `changes.added`, `changes.modified`, and `changes.removed`. Preview counts appear in `data.wouldUpdate`.
 
 ### skillbox disable <name> and skillbox enable <name>
 
@@ -141,16 +126,6 @@ Examples:
 - skillbox import .claude/skills/my-skill
 - skillbox import /path/to/skill
 - skillbox import --global
-
-### skillbox meta set <name>
-
-Set metadata fields for a skill.
-
-Examples:
-
-- skillbox meta set my-skill --category docs --category testing
-- skillbox meta set my-skill --tag internal --tag format
-- skillbox meta set my-skill --namespace team-ai
 
 ### skillbox config get
 
@@ -207,15 +182,6 @@ Examples:
 
 - skillbox project sync /path/to/repo
 - skillbox project sync /path/to/repo --json
-
-### skillbox agent
-
-Print a short guide to inspecting and changing individual skills for `AGENTS.md` or `CLAUDE.md`. See also the [Skillbox skill](../skills/skillbox/SKILL.md).
-
-Examples:
-
-- skillbox agent
-- skillbox agent --json
 
 ## JSON output
 

@@ -55,8 +55,10 @@ export async function saveJson(file: string, value: unknown): Promise<void> {
   }
 }
 
-// Unlike the upstream SKILL.md checksum, this covers every local file, including metadata.
-export async function treeChecksum(directory: string): Promise<string> {
+export type VisitFile = (relative: string, bytes: Buffer, mode: number) => void;
+
+// Collect file comparisons in the same pass that verifies ownership, including metadata.
+export async function treeChecksum(directory: string, onFile?: VisitFile): Promise<string> {
   const hash = createHash("sha256");
   async function visit(relative: string): Promise<void> {
     const file = path.join(directory, relative);
@@ -68,7 +70,9 @@ export async function treeChecksum(directory: string): Promise<string> {
       }
     } else if (relative && stat.isFile() && stat.nlink === 1) {
       hash.update(JSON.stringify(["file", relative, stat.mode & 0o111, stat.size]));
-      hash.update(await fs.readFile(file));
+      const bytes = await fs.readFile(file);
+      hash.update(bytes);
+      onFile?.(relative.split(path.sep).join("/"), bytes, stat.mode);
     } else {
       throw new Error(`Unexpected link or file in skill: ${file}`);
     }
@@ -77,8 +81,12 @@ export async function treeChecksum(directory: string): Promise<string> {
   return hash.digest("hex");
 }
 
-export async function checkDirectory(directory: string, expected?: string): Promise<void> {
-  if (!expected || (await treeChecksum(directory)) !== expected) {
+export async function checkDirectory(
+  directory: string,
+  expected?: string,
+  onFile?: VisitFile
+): Promise<void> {
+  if (!expected || (await treeChecksum(directory, onFile)) !== expected) {
     throw new Error(
       `Refusing to change an unverified or modified directory: ${directory}. Move it aside first.`
     );

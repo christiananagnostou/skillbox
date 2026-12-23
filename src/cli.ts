@@ -3,9 +3,7 @@ import { createRequire } from "node:module";
 import { Command, CommanderError } from "commander";
 
 import { registerAdd } from "./commands/add.js";
-import { registerAgent } from "./commands/agent.js";
 import { registerConfig } from "./commands/config.js";
-import { registerConvert } from "./commands/convert.js";
 import { registerDisable } from "./commands/disable.js";
 import { registerEnable } from "./commands/enable.js";
 import { registerImport } from "./commands/import.js";
@@ -25,7 +23,10 @@ const json = process.argv.slice(2).includes("--json");
 if (json) {
   program.exitOverride().configureOutput({ writeErr: () => {} });
 }
-program.hook("preAction", async () => runOnboarding(json));
+program.hook("preAction", async (_, action) => {
+  if (action.name() === "update" || action.opts().list) return;
+  await runOnboarding(json);
+});
 
 program
   .name("skillbox")
@@ -47,10 +48,8 @@ registerImport(program);
 registerConfig(program);
 registerProject(program);
 
-program.commandsGroup("Other commands");
-registerAgent(program);
-registerConvert(program);
 registerMeta(program);
+program.commandsGroup("Help");
 program.helpCommand("help [command]", "Show help for a command");
 
 try {

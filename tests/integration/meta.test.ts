@@ -20,6 +20,7 @@ describe("meta set command", () => {
 
     expect(result.exitCode).toBe(0);
     assertJsonResponse(result, { ok: true, command: "meta set" });
+    expect(result.json).toMatchObject({ data: { deprecated: true } });
     expect(data?.data.categories).toContain("design");
   });
 

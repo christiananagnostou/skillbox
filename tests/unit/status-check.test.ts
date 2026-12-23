@@ -1,11 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { hashContent } from "../../src/lib/skill-store.js";
+import { createTreeLoader, gitBlobId } from "../../src/lib/repo-skills.js";
+
+vi.mock("../../src/lib/skill-store.js", async (load) => ({
+  ...(await load<typeof import("../../src/lib/skill-store.js")>()),
+  verifySkill: async () => "verified",
+}));
 
 vi.mock("../../src/lib/fetcher.js", () => ({
   fetchText: vi.fn(),
+  fetchResponse: vi.fn(),
 }));
 
-import { fetchText } from "../../src/lib/fetcher.js";
+import { fetchText, fetchResponse } from "../../src/lib/fetcher.js";
 import { checkSkillStatus } from "../../src/lib/status-check.js";
 
 const fetchTextMock = vi.mocked(fetchText);
@@ -18,6 +25,16 @@ description: remote skill
 # Demo
 `;
 
+function mockGit(path: string): void {
+  const sha = gitBlobId(Buffer.from(REMOTE_MARKDOWN));
+  fetchTextMock.mockResolvedValue(
+    JSON.stringify({
+      tree: [{ path, sha, type: "blob", mode: "100644" }],
+    })
+  );
+  vi.mocked(fetchResponse).mockImplementation(async () => new Response(REMOTE_MARKDOWN));
+}
+
 describe("checkSkillStatus", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -25,6 +42,7 @@ describe("checkSkillStatus", () => {
 
   it("marks local skills as not trackable", async () => {
     const status = await checkSkillStatus({
+      updatedAt: "2026-01-01",
       name: "local-one",
       source: { type: "local" },
       checksum: "abc",
@@ -44,6 +62,7 @@ describe("checkSkillStatus", () => {
     fetchTextMock.mockResolvedValue(REMOTE_MARKDOWN);
 
     const status = await checkSkillStatus({
+      updatedAt: "2026-01-01",
       name: "url-one",
       source: { type: "url", url: "https://example.com/SKILL.md" },
       checksum: "stale-checksum",
@@ -61,6 +80,7 @@ describe("checkSkillStatus", () => {
     const checksum = hashContent(REMOTE_MARKDOWN);
 
     const status = await checkSkillStatus({
+      updatedAt: "2026-01-01",
       name: "url-two",
       source: { type: "url", url: "https://example.com/SKILL.md" },
       checksum,
@@ -71,9 +91,10 @@ describe("checkSkillStatus", () => {
   });
 
   it("detects outdated git skills using the same SKILL.md path as update", async () => {
-    fetchTextMock.mockResolvedValue(REMOTE_MARKDOWN);
+    mockGit("skills/git-one/SKILL.md");
 
     const status = await checkSkillStatus({
+      updatedAt: "2026-01-01",
       name: "git-one",
       source: {
         type: "git",
@@ -84,7 +105,7 @@ describe("checkSkillStatus", () => {
       checksum: "stale-checksum",
     });
 
-    expect(fetchTextMock).toHaveBeenCalledWith(
+    expect(fetchResponse).toHaveBeenCalledWith(
       "https://raw.githubusercontent.com/acme/skills/main/skills/git-one/SKILL.md"
     );
     expect(status).toMatchObject({
@@ -99,15 +120,16 @@ describe("checkSkillStatus", () => {
 
   it("detects up-to-date git skills", async () => {
     const checksum = hashContent(REMOTE_MARKDOWN);
-    fetchTextMock.mockResolvedValue(REMOTE_MARKDOWN);
+    mockGit("SKILL.md");
 
     const status = await checkSkillStatus({
+      updatedAt: "2026-01-01",
       name: "git-two",
       source: { type: "git", repo: "acme/skills", ref: "main" },
       checksum,
     });
 
-    expect(fetchTextMock).toHaveBeenCalledWith(
+    expect(fetchResponse).toHaveBeenCalledWith(
       "https://raw.githubusercontent.com/acme/skills/main/SKILL.md"
     );
     expect(status.outdated).toBe(false);
@@ -115,8 +137,19 @@ describe("checkSkillStatus", () => {
     expect(status.error).toBeUndefined();
   });
 
+  it("requests a single listing per ref across skills in one command", async () => {
+    mockGit("SKILL.md");
+    const load = createTreeLoader();
+    const ref = { owner: "demo", repo: "skills", ref: "main" };
+    await Promise.all([load(ref), load({ ...ref, path: "skills/test" })]);
+    expect(fetchTextMock).toHaveBeenCalledTimes(1);
+    await load({ ...ref, ref: "v1" });
+    expect(fetchTextMock).toHaveBeenCalledTimes(2);
+  });
+
   it("returns an error for git skills missing repo metadata", async () => {
     const status = await checkSkillStatus({
+      updatedAt: "2026-01-01",
       name: "git-broken",
       source: { type: "git" },
       checksum: "abc",
@@ -132,6 +165,7 @@ describe("checkSkillStatus", () => {
     fetchTextMock.mockRejectedValue(new Error("Failed to fetch remote"));
 
     const status = await checkSkillStatus({
+      updatedAt: "2026-01-01",
       name: "git-err",
       source: { type: "git", repo: "acme/skills" },
       checksum: "abc",

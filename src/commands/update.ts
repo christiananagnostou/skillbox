@@ -1,6 +1,6 @@
 import type { Command } from "commander";
-import { resolveProjectPath } from "../lib/project-root.js";
-import { handleCommandError } from "../lib/command.js";
+
+import { getErrorMessage, handleCommandError } from "../lib/command.js";
 import { loadIndex, saveIndex, sortIndex } from "../lib/index.js";
 import { collectProjectSkills, isProjectInstall } from "../lib/installs.js";
 import {
@@ -13,17 +13,22 @@ import {
   startSpinner,
   stopSpinner,
 } from "../lib/output.js";
-import { fetchSourceMarkdown, writeRepoExtras } from "../lib/repo-skills.js";
+import { resolveProjectPath } from "../lib/project-root.js";
+import { createTreeLoader, writeRepoExtras } from "../lib/repo-skills.js";
 import { buildMetadata, parseSkillMarkdown } from "../lib/skill-parser.js";
-import { backupLegacySkill, verifySkill, storeSkill } from "../lib/skill-store.js";
+import { backupLegacySkill, storeSkill } from "../lib/skill-store.js";
 import { groupAndSort, sortByName } from "../lib/source-grouping.js";
+import { planUpdate, type FileChanges } from "../lib/status-check.js";
 import { checkInstalls, syncInstalls } from "../lib/sync.js";
-import type { IndexedSkill } from "../lib/types.js";
+import type { IndexedSkill, SkillInstall } from "../lib/types.js";
 
 type UpdateResult = {
   name: string;
   source: string;
-  status: "updated" | "failed" | "skipped";
+  status: "updated" | "would-update" | "unchanged" | "failed" | "skipped";
+  changes?: FileChanges;
+  targets?: SkillInstall[];
+  location?: string;
   error?: string;
   backup?: string;
 };
@@ -49,147 +54,191 @@ function groupBySource(results: UpdateResult[]): SourceGroup[] {
   }));
 }
 
+function describeSource({ source }: IndexedSkill): string {
+  if (source.type === "url") {
+    const url = new URL(source.url ?? "");
+    return url.origin + url.pathname;
+  }
+  return `${source.repo}@${source.ref ?? "main"}${source.path ? "/" + source.path : ""}`;
+}
+
 async function updateSkill(
   skill: IndexedSkill,
-  projectRoot: string | null
-): Promise<string | undefined> {
-  const installs = (skill.installs ?? []).filter(
-    (install) => !projectRoot || (isProjectInstall(install) && install.projectRoot === projectRoot)
-  );
-  const checked = await checkInstalls(skill.name, installs);
-  const previous = await verifySkill(skill);
-  const { source, name } = skill;
-  const markdown = await fetchSourceMarkdown(source);
+  projectRoot: string | null,
+  dryRun: boolean,
+  loadTree: ReturnType<typeof createTreeLoader>
+): Promise<UpdateResult> {
+  const { name, source } = skill;
+  const selected = (install: SkillInstall) =>
+    !projectRoot || (isProjectInstall(install) && install.projectRoot === projectRoot);
+  const installs = skill.installs ?? [];
+  const checked = await checkInstalls(name, installs.filter(selected));
+  const { previous, files, markdown, changes, outdated } = await planUpdate(skill, loadTree);
   const parsed = parseSkillMarkdown(markdown);
   if (!parsed.description) throw new Error(`Skill ${name} is missing a description after update.`);
-  const metadata = {
-    ...buildMetadata(parsed, source, name),
-    namespace: skill.namespace,
-    categories: skill.categories,
-    tags: skill.tags,
-  };
-  const backup = await backupLegacySkill(skill, previous);
-  const updated = await storeSkill(
-    metadata,
-    markdown,
-    source.type === "git" ? (dir) => writeRepoExtras(source, dir) : undefined,
-    previous
-  );
-  Object.assign(skill, updated);
+
+  // Copies can fall behind after a project-scoped update. A missing target also needs a sync.
+  const targets = checked
+    .filter(
+      ({ install, current, legacyAlias }) =>
+        (outdated && current === "symlink") ||
+        (!legacyAlias &&
+          (outdated ||
+            current === "missing" ||
+            (current === "copy" && install.copyChecksum !== previous)))
+    )
+    .map(({ install }) => install);
+  if (outdated && projectRoot) {
+    // A change to the shared store is immediately visible to links outside the selected project.
+    const otherLinks = installs.filter(
+      (install) => !selected(install) && (!install.mode || install.mode === "symlink")
+    );
+    const shared = await checkInstalls(name, otherLinks);
+    for (const { install, current } of shared) {
+      if (current === "symlink") targets.push(install);
+    }
+  }
+  const result = { name, source: source.type, changes, targets, location: describeSource(skill) };
+  if (!outdated && !targets.length) return { ...result, status: "unchanged" };
+  if (dryRun) return { ...result, status: "would-update" };
+
+  let backup: string | undefined;
+  if (outdated) {
+    const metadata = {
+      ...buildMetadata(parsed, source, name),
+      namespace: skill.namespace,
+      categories: skill.categories,
+      tags: skill.tags,
+    };
+    backup = await backupLegacySkill(skill, previous);
+    const updated = await storeSkill(
+      metadata,
+      markdown,
+      source.type === "git" ? (dir) => writeRepoExtras(source, dir, files) : undefined,
+      previous
+    );
+    Object.assign(skill, updated);
+  }
   await syncInstalls(skill, checked);
   skill.lastSync = new Date().toISOString();
-  return backup;
+  return { ...result, status: "updated", backup };
+}
+
+function printUpdate(result: UpdateResult, dryRun: boolean): void {
+  if (result.status === "unchanged") {
+    printSkipped(result.name, "unchanged");
+    return;
+  }
+  printSuccess(result.name, dryRun ? "would update" : "updated");
+  if (dryRun) {
+    printInfo(`    Source    ${result.location}`);
+    for (const target of result.targets ?? []) {
+      printInfo(`    Target    ${target.agent}  ${target.path}`);
+    }
+  }
+  if (result.changes) {
+    for (const [label, files] of Object.entries(result.changes)) {
+      for (const file of files) printInfo(`    ${label.padEnd(10)}${file}`);
+    }
+  }
+  if (result.backup) printInfo(`    Legacy files saved to ${result.backup}`);
 }
 
 export function registerUpdate(program: Command): void {
   program
     .command("update")
-    .summary("Update one skill or all enabled remote skills")
-    .description(
-      "Refresh a skill and its files. Omitting the name updates all enabled remote skills"
-    )
+    .summary("Preview or update one skill, or use --all")
+    .description("Supply a name or --all. Preview the files and destinations with --dry-run.")
     .argument("[name]", "Skill to update across linked agents and projects")
+    .option("--all", "Update all enabled remote skills")
+    .option("--dry-run", "Show changes without writing files or refreshing installs")
     .option("--project <path>", "Select skills and copies in this project. Linked files are shared")
     .option("--json", "JSON output")
     .action(async (name, options) => {
       try {
+        if (name === "" || (name !== undefined) === Boolean(options.all)) {
+          throw new Error("Specify one skill name or --all. Use --dry-run to preview changes.");
+        }
         const index = await loadIndex();
-        const projectRoot = options.project
-          ? await resolveProjectPath(options.project, [
-              ...collectProjectSkills(index.skills).keys(),
-            ])
-          : null;
+        const projectRoot =
+          options.project !== undefined
+            ? await resolveProjectPath(options.project, [
+                ...collectProjectSkills(index.skills).keys(),
+              ])
+            : null;
         const targets = index.skills.filter(
           (skill) =>
-            (!name || name === skill.name) &&
+            (options.all || name === skill.name) &&
             (!projectRoot ||
               skill.installs?.some((i) => isProjectInstall(i) && i.projectRoot === projectRoot))
         );
+        if (name && !targets.length) throw new Error(`Skill not found: ${name}`);
 
-        if (name && targets.length === 0) {
-          throw new Error(`Skill not found: ${name}`);
-        }
-
+        const dryRun = Boolean(options.dryRun);
         const results: UpdateResult[] = [];
-        const showProgress = !isJsonEnabled(options);
-
-        if (showProgress && targets.length > 0) {
-          printInfo(`Updating ${targets.length} skill${targets.length === 1 ? "" : "s"}...\n`);
+        const human = !isJsonEnabled(options);
+        const loadTree = createTreeLoader();
+        if (human && targets.length) {
+          printInfo(
+            `${dryRun ? "Previewing" : "Updating"} ${targets.length} skill${targets.length === 1 ? "" : "s"}...\n`
+          );
         }
 
-        const total = targets.length;
-        for (let i = 0; i < targets.length; i++) {
-          const skill = targets[i];
-          const progress = `(${i + 1}/${total})`;
-
+        for (const [i, skill] of targets.entries()) {
           const source = skill.source.type;
           if (source === "local" || skill.disabled) {
             results.push({ name: skill.name, source, status: "skipped" });
-            if (showProgress) printSkipped(skill.name, skill.disabled ? "disabled" : "skipped");
+            if (human) printSkipped(skill.name, skill.disabled ? "disabled" : "skipped");
             continue;
           }
-          if (showProgress) startSpinner(`${skill.name} ${progress}`);
+          if (human) startSpinner(`${skill.name} (${i + 1}/${targets.length})`);
+          const before = JSON.stringify(skill);
           try {
-            const backup = await updateSkill(skill, projectRoot);
-            results.push({ name: skill.name, source, status: "updated", backup });
-            if (showProgress)
-              printSuccess(skill.name, backup ? `legacy files saved to ${backup}` : undefined);
+            const result = await updateSkill(skill, projectRoot, dryRun, loadTree);
+            results.push(result);
+            if (human) printUpdate(result, dryRun);
           } catch (error) {
-            const message = error instanceof Error ? error.message : "Unknown update error";
+            const message = getErrorMessage(error);
             results.push({ name: skill.name, source, status: "failed", error: message });
-            if (showProgress) printFailure(skill.name, message);
+            if (human) printFailure(skill.name, message);
           }
+          // Save each completed replacement, even if a subsequent copy failed.
+          if (!dryRun && before !== JSON.stringify(skill)) await saveIndex(sortIndex(index));
         }
+        stopSpinner();
 
-        if (showProgress) {
-          stopSpinner();
-        }
-
-        await saveIndex(sortIndex(index));
-
-        const sourceGroups = groupBySource(results);
-        const totalUpdated = results.filter((r) => r.status === "updated").length;
-        const totalFailed = results.filter((r) => r.status === "failed").length;
-        const totalSkipped = results.filter((r) => r.status === "skipped").length;
-        const totalTrackable = results.length - totalSkipped;
-
+        const count = (status: UpdateResult["status"]) =>
+          results.filter((r) => r.status === status).length;
         const data = {
           name: name ?? null,
           project: projectRoot,
+          dryRun,
           total: results.length,
-          updated: totalUpdated,
-          failed: totalFailed,
-          skipped: totalSkipped,
+          updated: count("updated"),
+          wouldUpdate: count("would-update"),
+          unchanged: count("unchanged"),
+          failed: count("failed"),
+          skipped: count("skipped"),
           results,
-          bySource: sourceGroups,
+          bySource: groupBySource(results),
         };
-        if (totalFailed) {
+        if (data.failed) {
           handleCommandError(
             options,
             "update",
-            new Error(`Failed to update ${totalFailed} skill(s).`),
+            new Error(`Failed to ${dryRun ? "preview" : "update"} ${data.failed} skill(s).`),
             data
           );
-        } else if (isJsonEnabled(options)) printJson({ ok: true, command: "update", data });
-        if (isJsonEnabled(options)) return;
+        } else if (!human) printJson({ ok: true, command: "update", data });
+        if (!human) return;
 
-        if (results.length === 0) {
-          printInfo("No skills to update.");
-          return;
-        }
-
-        // Summary line
-        if (totalFailed > 0) {
+        if (dryRun) printInfo(`\n${data.wouldUpdate} would update. No changes made.`);
+        else if (!results.length) printInfo("No skills to update.");
+        else if (data.skipped === results.length) printInfo("No trackable skills to update.");
+        else
           printInfo(
-            `\nUpdated ${totalUpdated} of ${totalTrackable} trackable skill${totalTrackable === 1 ? "" : "s"} (${totalFailed} failed).`
+            `\n${data.updated} updated, ${data.unchanged} unchanged, ${data.skipped} skipped, ${data.failed} failed.`
           );
-        } else if (totalUpdated > 0) {
-          printInfo(
-            `\nUpdated ${totalUpdated} of ${totalTrackable} trackable skill${totalTrackable === 1 ? "" : "s"}.`
-          );
-        } else if (totalSkipped > 0 && totalTrackable === 0) {
-          printInfo("\nNo trackable skills to update.");
-        }
       } catch (error) {
         handleCommandError(options, "update", error);
       }

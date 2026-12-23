@@ -6,6 +6,7 @@ import {
   checkDirectory,
   checkParentDirectories,
   treeChecksum,
+  type VisitFile,
   writeDirectory,
 } from "./managed-files.js";
 import { assertSkillName, skillboxRoot, skillboxSkillsDir } from "./paths.js";
@@ -26,16 +27,16 @@ export async function readSkillMetadata(name: string): Promise<SkillMetadata> {
   return JSON.parse(content) as SkillMetadata;
 }
 
-export async function verifySkill(skill: IndexedSkill): Promise<string> {
+export async function verifySkill(skill: IndexedSkill, onFile?: VisitFile): Promise<string> {
   await checkStore();
   const directory = skillDir(skill.name);
   if (skill.treeChecksum) {
-    await checkDirectory(directory, skill.treeChecksum);
+    await checkDirectory(directory, skill.treeChecksum, onFile);
     return skill.treeChecksum;
   }
 
   // 0.3.7 recorded only the markdown checksum and appended a newline for local and URL sources.
-  const checksum = await treeChecksum(directory);
+  const checksum = await treeChecksum(directory, onFile);
   const metadata = await readSkillMetadata(skill.name);
   const markdown = await fs.readFile(path.join(directory, "SKILL.md"), "utf8");
   const legacyNewline =
