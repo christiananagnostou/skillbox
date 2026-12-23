@@ -1,7 +1,18 @@
 {
   "name": "skillbox",
-  "version": "0.4.0",
-  "description": "Manage coding agent skills locally and preview updates before installing them",
+  "version": "0.4.1",
+  "description": "Local CLI to install, review, and update SKILL.md agent skills for Claude Code, Codex, Cursor, and OpenCode.",
+  "keywords": [
+    "agent-skills",
+    "claude-code",
+    "cli",
+    "codex",
+    "cursor",
+    "local-first",
+    "opencode",
+    "skill-manager",
+    "skill-md"
+  ],
   "homepage": "https://github.com/christiananagnostou/skillbox",
   "bugs": {
     "url": "https://github.com/christiananagnostou/skillbox/issues"
