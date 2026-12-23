@@ -15,7 +15,7 @@ Prefer improvements to source review and recovery from interrupted operations ov
 
 ## Making Skillbox easy to find
 
-Keep the public npm name, repository owner and supported agents visible together in the README. Lead with the specific tasks people can try, such as reviewing a changed script or restoring an update offline. Keep the output example reproducible using [the smoke test](testing.md#manual-smoke-test). Give each user question a clear heading and a direct answer. Link to the authoritative instructions from npm and GitHub.
+Keep the public npm name, repository owner and supported agents visible together in the README. Lead with the specific tasks people can try, such as reviewing a changed script or restoring an update offline. Keep the output example reproducible using [the README example](testing.md#readme-example). Give each user question a clear heading and a direct answer. Link to the authoritative instructions from npm and GitHub.
 
 When shipping a new capability, check that the [GitHub topics](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/classifying-your-repository-with-topics) and [npm description and keywords](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#keywords) still describe it accurately. Follow [Google’s guidance for generative search](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide) by publishing original examples and useful answers.
 

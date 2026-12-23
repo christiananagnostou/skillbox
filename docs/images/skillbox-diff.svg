@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 836 350" width="836" height="350" role="img" aria-labelledby="title desc">
+  <title id="title">Preview a changelog skill update with Skillbox</title>
+  <desc id="desc">An excerpt from skillbox update changelog --diff. The script scripts/log.sh adds --no-merges to git log. The preview leaves files unchanged.</desc>
+  <defs>
+    <linearGradient id="ink" x2="1" y2=".35">
+      <stop stop-color="#11131f"/>
+      <stop offset="1" stop-color="#191932"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#7055eb" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#7055eb" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="left" x2=".9" y2="1">
+      <stop stop-color="#a9a0ff"/>
+      <stop offset="1" stop-color="#7263ee"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" x2="1" y2="1">
+      <stop stop-color="#7368ef"/>
+      <stop offset="1" stop-color="#4536b7"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".45" y2="1">
+      <stop stop-color="#f7fcff"/>
+      <stop offset="1" stop-color="#bcc8ff"/>
+    </linearGradient>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="#9791df" opacity=".31"/>
+    </pattern>
+    <path id="star" d="M0-11Q1-1 10 0Q1 1 0 11Q-1 1-10 0Q-1-1 0-11Z"/>
+  </defs>
+  <rect width="836" height="350" rx="18" fill="url(#ink)"/>
+  <ellipse cx="668" cy="170" rx="236" ry="234" fill="url(#glow)"/>
+  <rect x="528" y="16" width="292" height="318" fill="url(#dots)"/>
+
+  <!-- Output excerpt from the demo/changelog fixture. -->
+  <g font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace" font-size="24" fill="#f7f8ff">
+    <text x="32" y="51" font-weight="bold"><tspan fill="#86efcd">$ </tspan>skillbox update changelog <tspan fill="#c3b5ff">--diff</tspan></text>
+    <path d="M32 73H506" stroke="#393b53"/>
+    <text x="32" y="108" fill="#ff98a5">--- a/scripts/log.sh</text>
+    <text x="32" y="138" fill="#86efcd">+++ b/scripts/log.sh</text>
+    <text x="32" y="168" fill="#84caff">@@ -1,2 +1,2 @@</text>
+    <text x="46.5" y="198" fill="#c2c7df">#!/bin/sh</text>
+    <rect x="24" y="208" width="482" height="32" rx="5" fill="#ff758d" opacity=".10"/>
+    <rect x="24" y="242" width="482" height="32" rx="5" fill="#58e6b0" opacity=".11"/>
+    <text x="32" y="232" fill="#ff98a5">-git log --oneline</text>
+    <text x="32" y="266" fill="#86efcd">+git log --oneline --no-merges</text>
+    <text x="32" y="316" fill="#bec4db">1 would update. <tspan fill="#f7f8ff">No changes made.</tspan></text>
+  </g>
+
+  <!-- A diff rising from an open box. -->
+  <g transform="translate(666 187)" stroke-linejoin="round">
+    <path d="M-119 79L-9 129 123 72 20 27Z" fill="#0c0b22" opacity=".5"/>
+    <path d="M-91-14L0-54 91-14 0 28Z" fill="#3e3192" stroke="#bfb8ff" stroke-width="2"/>
+    <path d="M0-53V27L90-14Z" fill="#2c236c"/>
+    <path d="M-91-14L-120-42-29-82 0-54ZM0-54L29-82 120-42 91-14Z" fill="#7970e8" stroke="#b7adff" stroke-width="2"/>
+    <g transform="translate(-58 -91) skewY(-11) rotate(-8)">
+      <rect width="110" height="123" rx="9" fill="#514bb9" stroke="#b5aeff" stroke-width="2"/>
+      <rect x="-9" y="-10" width="110" height="123" rx="9" fill="#8e85ea" stroke="#c7c6ff" stroke-width="2"/>
+    </g>
+    <g transform="translate(-38 -135) rotate(10)">
+      <path d="M9 0H83L110 27V132Q110 141 101 141H9Q0 141 0 132V9Q0 0 9 0Z" fill="url(#paper)" stroke="#f4f3ff" stroke-width="2"/>
+      <path d="M83 0V20Q83 27 90 27H110" fill="#9e9eea" stroke="#f4f3ff" stroke-width="2"/>
+      <g stroke-linecap="round" stroke-width="5">
+        <path d="M17 25H60M17 99H77" stroke="#989ad7"/>
+        <path d="M17 50H29M42 50H81" stroke="#d35c77"/>
+        <path d="M17 75H29M23 69V81M42 75H93" stroke="#168b7d"/>
+      </g>
+    </g>
+    <g stroke-width="2">
+      <path d="M-91-14L0 28V118L-91 76Z" fill="url(#left)" stroke="#c3b9ff"/>
+      <path d="M0 28L91-14V76L0 118Z" fill="url(#right)" stroke="#a599ff"/>
+      <path d="M-91-14L0 28-28 58-119 16Z" fill="#b5acff" stroke="#e0dbff"/>
+      <path d="M0 28L91-14 119 16 28 58Z" fill="#988aff" stroke="#c9c1ff"/>
+    </g>
+    <path d="M-63 58L-52 73-63 78M-44 87L-26 95" stroke="#282158" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M58 76L77 67M58 68L77 59" stroke="#bfb4ff" stroke-width="3" stroke-linecap="round"/>
+    <g fill="#87f1ce">
+      <use href="#star" transform="translate(-106 -99) scale(1.15)"/>
+      <use href="#star" transform="translate(102 -86) scale(.8)"/>
+      <use href="#star" transform="translate(116 68) scale(.65)"/>
+    </g>
+  </g>
+</svg>

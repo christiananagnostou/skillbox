@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { describe, it, expect, beforeEach } from "vitest";
 import { runCli, runCliJson, assertJsonResponse } from "../helpers/cli.js";
@@ -64,6 +65,33 @@ Content.`;
 
     beforeEach(async () => {
       await testEnv.createUntrackedSkill("untracked-skill", UNTRACKED_SKILL);
+    });
+
+    it("detects agent directories and skips non-directory skill roots", async () => {
+      await fs.writeFile(path.join(testEnv.projectDir, ".cursor"), "not an agent directory");
+      await fs.mkdir(path.join(testEnv.projectDir, ".claude"));
+      await fs.writeFile(
+        path.join(testEnv.projectDir, ".claude", "skills"),
+        "not a skills directory"
+      );
+      const env = { HOME: testEnv.projectDir, USERPROFILE: testEnv.projectDir };
+      const config = await runCli(["config", "get", "--json"], { env });
+      expect(config.json).toMatchObject({ ok: true, data: { defaultAgents: ["claude"] } });
+      expect((await runCli(["list", "--json"], { env })).json).toMatchObject({
+        ok: true,
+        data: { skills: [] },
+      });
+    });
+
+    it("skips directories named SKILL.md without hiding valid skills", async () => {
+      await fs.mkdir(path.join(testEnv.agentSkillsDir, "broken", "SKILL.md"), { recursive: true });
+      const listed = await runCli(["list", "--json"]);
+      expect(listed.json).toMatchObject({
+        ok: true,
+        data: { skills: [{ name: "untracked-skill" }] },
+      });
+      const imported = await runCli(["import", "--global", "--json"]);
+      expect(imported.json).toMatchObject({ ok: true, data: { imported: ["untracked-skill"] } });
     });
 
     it("discovers and imports untracked skills", async () => {

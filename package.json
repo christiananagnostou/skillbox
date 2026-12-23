@@ -1,6 +1,6 @@
 {
   "name": "skillbox",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local CLI to preview, install, update, and roll back SKILL.md agent skills for Claude Code, Codex, Cursor, and OpenCode.",
   "keywords": [
     "agent-skill-manager",

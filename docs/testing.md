@@ -1,6 +1,8 @@
 # Testing Skillbox
 
-Use Node.js 22.12 or newer. Run these checks from the repository root.
+Use Node.js 22.12 or newer. To work on the CLI, clone [christiananagnostou/skillbox](https://github.com/christiananagnostou/skillbox) and enter the repository. Run `nvm use` if you use nvm. After installing dependencies, `npm run dev --silent -- --help` builds and runs the local CLI.
+
+Run these checks from the repository root.
 
 ```bash
 npm ci --ignore-scripts
@@ -13,6 +15,34 @@ npm run test:package
 The test script builds the CLI and writes a JUnit report. Use `npm test` for a shorter report. The integration suite runs in temporary homes with GitHub and direct URL responses supplied by [mock-fetch.mjs](../tests/helpers/mock-fetch.mjs).
 
 The package check installs the npm tarball in a temporary directory and runs commands against fixtures in an isolated home. CI runs this lifecycle on Linux, macOS, and Windows. The full integration suite runs on Linux with Node 22, 24, and the current LTS release.
+
+## README example
+
+The [README illustration](../README.md) uses an excerpt from the CLI with a simulated GitHub repository. Only `scripts/log.sh` changes. The new command omits merge commits. Run this POSIX shell example after `npm run build` to see the source, commit and full target path alongside the diff.
+
+```bash
+(
+  set -eu
+  cli="$PWD/dist/cli.js"
+  export NODE_OPTIONS="--import=$PWD/tests/helpers/mock-fetch.mjs"
+  export GITHUB_TOKEN=fixture
+  HOME="$(mktemp -d)"
+  export HOME
+  cd "$HOME"
+  mkdir .claude
+  "$cli" add demo/changelog --agents claude
+  SKILLBOX_TEST_FILES=changed "$cli" update changelog --diff
+)
+```
+
+```diff
+--- a/scripts/log.sh
++++ b/scripts/log.sh
+@@ -1,2 +1,2 @@
+ #!/bin/sh
+-git log --oneline
++git log --oneline --no-merges
+```
 
 ## Manual smoke test
 

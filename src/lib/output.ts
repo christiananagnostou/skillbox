@@ -73,6 +73,17 @@ export function printInfo(message: string): void {
   process.stdout.write(`${message}\n`);
 }
 
+// Keep the unified diff intact for JSON, pipes and terminals with color disabled.
+export function printDiff(diff: string): void {
+  const lines = diff.split("\n").map((line) => {
+    if (line.startsWith("+")) return styleText("green", line);
+    if (line.startsWith("-")) return styleText("red", line);
+    if (line.startsWith("@@")) return styleText("cyan", line);
+    return line;
+  });
+  printInfo("\n" + lines.join("\n"));
+}
+
 export function printError(message: string): void {
   process.stderr.write(`${styleText("red", message, { stream: process.stderr })}\n`);
 }

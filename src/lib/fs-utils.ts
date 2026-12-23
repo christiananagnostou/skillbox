@@ -1,8 +1,10 @@
 import fs from "node:fs/promises";
 
-export async function exists(target: string): Promise<boolean> {
+export async function exists(target: string, kind?: "file" | "directory"): Promise<boolean> {
   try {
-    await fs.access(target);
+    const stat = await fs.stat(target);
+    if (kind === "directory") return stat.isDirectory();
+    if (kind === "file") return stat.isFile();
     return true;
   } catch {
     return false;

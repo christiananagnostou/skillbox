@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
 
 import { treeChecksum } from "../../src/lib/managed-files.js";
@@ -87,6 +88,31 @@ describe("review before installation", () => {
 });
 
 describe("review updates", () => {
+  it("highlights the changelog example only in color output and leaves JSON plain", async () => {
+    await runCliSuccess(["add", "demo/changelog"]);
+    const args = ["update", "changelog", "--diff"];
+    const plain = await runCliSuccess(args, changed);
+    const color = { env: { ...changed.env, FORCE_COLOR: "1" } };
+    const highlighted = await runCliSuccess(args, color);
+    const json = await runCliSuccess([...args, "--json"], color);
+    expect(plain.stdout).not.toContain("\x1b");
+    expect(plain.stdout).toContain("1 would update. No changes made.");
+    expect(highlighted.stdout).toContain("\x1b[31m-git log --oneline");
+    expect(highlighted.stdout).toContain("\x1b[32m+git log --oneline --no-merges");
+    expect(highlighted.stdout).toContain("\x1b[36m@@");
+    expect(stripVTControlCharacters(highlighted.stdout)).toBe(plain.stdout);
+    expect(json.json).toMatchObject({
+      data: {
+        dryRun: true,
+        results: [
+          { diff: expect.stringContaining("-git log --oneline\n+git log --oneline --no-merges") },
+        ],
+      },
+    });
+    expect(json.stdout).not.toContain("\\u001b");
+    expect(json.stderr).toBe("");
+  });
+
   it("previews text, binary and removed files then applies the reviewed commit after a branch move", async () => {
     await runCliSuccess(add);
     const before = await treeChecksum(testEnv.configDir);

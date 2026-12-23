@@ -17,7 +17,7 @@ const agentRoots: Record<AgentId, string[]> = {
 export async function detectAgents(): Promise<AgentId[]> {
   const detected: AgentId[] = [];
   for (const [agent, roots] of Object.entries(agentRoots) as Array<[AgentId, string[]]>) {
-    const matches = await Promise.all(roots.map((root) => exists(root)));
+    const matches = await Promise.all(roots.map((root) => exists(root, "directory")));
     if (matches.some(Boolean)) {
       detected.push(agent);
     }

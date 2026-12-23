@@ -107,7 +107,8 @@ skillbox update --all --project /path/to/repo --dry-run
 
 - Supply exactly one name or `--all`. Local and disabled entries are skipped.
 - `--dry-run` reads local files and contacts the source without changing the index, backups, or installs. It lists changed paths and affected targets. It does not show file contents or pin the next update to the previewed revision.
-- `skillbox update my-skill --diff` implies `--dry-run` and shows a unified text diff, including scripts and removed files. Binary files, files larger than 256 KiB and very large edits get a notice instead. Check those files separately. In JSON, read `data.results[].diff` and the GitHub `revision`. Apply with `skillbox update my-skill --revision <sha>`.
+- `skillbox update my-skill --diff` implies `--dry-run` and shows a unified text diff, including scripts and removed files. Color terminals highlight additions, removals and line ranges. Set `NO_COLOR=1` for plain text. Binary files, files larger than 256 KiB and very large edits get a notice instead. Check those files separately.
+- In JSON, read the plain diff in `data.results[].diff` and the GitHub `revision`. Apply with `skillbox update my-skill --revision <sha>`.
 - Updates replace the shared stored files when they change and refresh selected installs as needed. All symlinks see the shared version, even with `--project`. A missing link or stale managed copy can need a refresh even when the stored files are current. See [project scope](scope.md).
 - In JSON, `data.results` records a status of `would-update`, `updated`, `unchanged`, `skipped`, or `failed` per skill. Successful checks include `location`, `targets`, and relative paths in `changes.added`, `changes.modified`, and `changes.removed`. Preview counts appear in `data.wouldUpdate`.
 

@@ -12,7 +12,7 @@ export async function discoverSkills(paths: string[]): Promise<DiscoveredSkill[]
   const results: DiscoveredSkill[] = [];
 
   for (const root of paths) {
-    if (!(await exists(root))) {
+    if (!(await exists(root, "directory"))) {
       continue;
     }
     const entries = await fs.readdir(root, { withFileTypes: true });
@@ -22,7 +22,7 @@ export async function discoverSkills(paths: string[]): Promise<DiscoveredSkill[]
       }
       const skillDir = path.join(root, entry.name);
       const skillFile = path.join(skillDir, "SKILL.md");
-      if (!(await exists(skillFile))) {
+      if (!(await exists(skillFile, "file"))) {
         continue;
       }
       results.push({ name: entry.name, skillDir, skillFile });

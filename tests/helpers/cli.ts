@@ -23,7 +23,13 @@ export async function runCli(args: string[], options: CliOptions = {}): Promise<
 
   const result = await execa(process.execPath, ["--import", MOCK_FETCH, CLI_PATH, ...args], {
     cwd,
-    env: { ...process.env, ...env, GITHUB_TOKEN: "fixture", NO_COLOR: "1" },
+    env: {
+      ...process.env,
+      FORCE_COLOR: undefined,
+      NO_COLOR: env.FORCE_COLOR ? undefined : "1",
+      ...env,
+      GITHUB_TOKEN: "fixture",
+    },
     timeout,
     reject: false,
   });
