@@ -1,22 +1,27 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fetchText } from "./fetcher.js";
+import { fetchResponse, fetchText } from "./fetcher.js";
 import { buildRawUrl, fetchJson, parseRepoRef, type RepoRef } from "./github.js";
-import { ensureSkillsDir, skillDir } from "./skill-store.js";
+import { assertSkillName } from "./paths.js";
+import { parseSkillMarkdown } from "./skill-parser.js";
+import type { SkillSource } from "./types.js";
 
 export type RepoSkill = {
   name: string;
   path: string;
   skillFile: string;
+  markdown?: string;
 };
 
 type TreeEntry = {
   path: string;
   type: "blob" | "tree";
+  mode?: string;
 };
 
 type TreeResponse = {
   tree: TreeEntry[];
+  truncated?: boolean;
 };
 
 const SKILL_ROOTS = [
@@ -42,7 +47,7 @@ function normalizeSkillPath(filePath: string, basePath?: string): RepoSkill | nu
   const normalized = basePath ? filePath.replace(`${basePath}/`, "") : filePath;
   const segments = normalized.split("/");
   if (segments.length === 1) {
-    const name = basePath ? (basePath.split("/").filter(Boolean).pop() ?? "root") : "root";
+    const name = basePath?.split("/").at(-1) ?? "";
     return { name, path: "", skillFile: normalized };
   }
   return {
@@ -50,10 +55,6 @@ function normalizeSkillPath(filePath: string, basePath?: string): RepoSkill | nu
     path: segments.slice(0, -1).join("/"),
     skillFile: normalized,
   };
-}
-
-function normalizeSkillFile(skillPath: string): string {
-  return skillPath ? `${skillPath}/SKILL.md` : "SKILL.md";
 }
 
 function filterSkills(entries: TreeEntry[], basePath?: string, includeAll = false): RepoSkill[] {
@@ -85,89 +86,88 @@ function filterSkills(entries: TreeEntry[], basePath?: string, includeAll = fals
     if (skill.skillFile === "SKILL.md") {
       return true;
     }
-    return SKILL_ROOTS.some((root) => skill.path.startsWith(root));
+    return SKILL_ROOTS.some((root) => skill.path.startsWith(root + "/"));
   });
 }
 
-export async function listRepoSkills(
-  input: string | RepoRef
-): Promise<{ ref: RepoRef; skills: RepoSkill[] }> {
-  const ref = typeof input === "string" ? parseRepoRef(input) : input;
-  if (!ref) {
-    throw new Error("Unsupported repo URL or shorthand.");
-  }
-  const normalized = await normalizeRepoRef(ref);
-
-  const tree = await fetchJson<TreeResponse>(buildTreeUrl(normalized));
-  const includeAll = normalized.repo.toLowerCase() === "skills" && !normalized.path;
-  const skills = filterSkills(tree.tree, normalized.path, includeAll);
-
-  if (skills.length === 0) {
-    throw new Error("No skills found in repository.");
-  }
-
-  return { ref: normalized, skills };
+async function getTree(ref: RepoRef): Promise<TreeEntry[]> {
+  const result = await fetchJson<TreeResponse>(buildTreeUrl(ref));
+  if (result.truncated) throw new Error("GitHub returned an incomplete file list.");
+  return result.tree;
 }
 
-export async function listRepoFiles(
-  ref: RepoRef,
-  skill: RepoSkill,
-  basePath?: string
-): Promise<string[]> {
-  const tree = await fetchJson<TreeResponse>(buildTreeUrl(ref));
-  const prefix = basePath ? [basePath, skill.path].filter(Boolean).join("/") : skill.path;
-  const files = tree.tree
-    .filter((entry) => entry.type === "blob")
-    .map((entry) => entry.path)
-    .filter((filePath) => !prefix || filePath.startsWith(`${prefix}/`))
-    .map((filePath) => (basePath ? filePath.replace(`${basePath}/`, "") : filePath));
-
-  return files.length > 0 ? files : [skill.skillFile];
+export async function listRepoSkills(
+  input: string
+): Promise<{ ref: RepoRef; skills: RepoSkill[]; tree: TreeEntry[] }> {
+  let ref = parseRepoRef(input);
+  if (!ref) throw new Error("Unsupported repo URL or shorthand.");
+  let tree: TreeEntry[];
+  try {
+    tree = await getTree(ref);
+  } catch (error) {
+    if (
+      ref.ref !== "main" ||
+      ref.path ||
+      !(error instanceof Error && error.message.includes(": 404"))
+    )
+      throw error;
+    ref = { ...ref, ref: "master" };
+    tree = await getTree(ref);
+  }
+  const skills = filterSkills(tree, ref.path, ref.repo.toLowerCase() === "skills" && !ref.path);
+  if (!skills.length) throw new Error("No skills found in repository.");
+  const root = skills.find((skill) => !skill.path && !ref.path);
+  if (root) {
+    root.markdown = await fetchRepoFile(ref, "SKILL.md");
+    root.name = parseSkillMarkdown(root.markdown).name || ref.repo;
+  }
+  return { ref, skills, tree };
 }
 
 export async function fetchRepoFile(ref: RepoRef, filePath: string): Promise<string> {
   return fetchText(buildRawUrl(ref, filePath));
 }
 
-export async function writeRepoSkillDirectory(
-  ref: RepoRef,
-  skillPath: string,
-  skillName: string
-): Promise<void> {
-  const normalizedSkillPath = skillPath.replace(/\/$/, "");
-  const files = await listRepoFiles(
-    ref,
-    {
-      name: skillName,
-      path: normalizedSkillPath,
-      skillFile: normalizeSkillFile(normalizedSkillPath),
-    },
-    ref.path
-  );
-  const targetDir = skillDir(skillName);
-  await ensureSkillsDir();
-  await fs.mkdir(targetDir, { recursive: true });
-
-  for (const file of files) {
-    const filePath = ref.path ? `${ref.path}/${file}` : file;
-    const content = await fetchRepoFile(ref, filePath);
-    const relative = normalizedSkillPath ? file.replace(`${normalizedSkillPath}/`, "") : file;
-    const targetPath = path.join(targetDir, relative);
-    await fs.mkdir(path.dirname(targetPath), { recursive: true });
-    await fs.writeFile(targetPath, content, "utf8");
-  }
+export function gitRef(source: SkillSource): RepoRef {
+  if (!source.repo) throw new Error("Missing repo on git-sourced skill");
+  const parts = source.repo.split("/");
+  if (parts.length !== 2 || !parts.every(Boolean))
+    throw new Error(`Invalid git repo ref: ${source.repo}`);
+  return { owner: parts[0], repo: parts[1], ref: source.ref ?? "main" };
 }
 
-export async function normalizeRepoRef(ref: RepoRef): Promise<RepoRef> {
-  try {
-    await fetchJson<TreeResponse>(buildTreeUrl(ref));
-    return ref;
-  } catch {
-    if (ref.ref === "main") {
-      const fallback = { ...ref, ref: "master" };
-      await fetchJson<TreeResponse>(buildTreeUrl(fallback));
-      return fallback;
-    }
-    throw new Error("Unable to resolve repository ref.");
+export async function fetchSourceMarkdown(source: SkillSource): Promise<string> {
+  if (source.type === "url") {
+    if (!source.url) throw new Error("Missing url on url-sourced skill");
+    return fetchText(source.url);
+  }
+  const ref = gitRef(source);
+  const prefix = source.path?.replace(/\/$/, "");
+  return fetchRepoFile(ref, prefix ? `${prefix}/SKILL.md` : "SKILL.md");
+}
+
+// SKILL.md and Skillbox's own skill.json are written by storeSkill.
+export async function writeRepoExtras(
+  source: SkillSource,
+  directory: string,
+  tree?: TreeEntry[]
+): Promise<void> {
+  const ref = gitRef(source);
+  const entries = tree ?? (await getTree(ref));
+  const prefix = source.path ? source.path.replace(/\/$/, "") + "/" : "";
+  if (!entries.some((e) => e.type === "blob" && e.path === prefix + "SKILL.md"))
+    throw new Error("SKILL.md missing from repository tree.");
+  for (const entry of entries) {
+    if (entry.type !== "blob" || !entry.path.startsWith(prefix)) continue;
+    const relative = entry.path.slice(prefix.length);
+    if (relative.toLowerCase() === "skill.json" || relative === "SKILL.md") continue;
+    for (const part of relative.split("/")) assertSkillName(part);
+    const target = path.join(directory, relative);
+    const response = await fetchResponse(buildRawUrl(ref, entry.path));
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, new Uint8Array(await response.arrayBuffer()), {
+      flag: "wx",
+      mode: entry.mode === "100755" ? 0o755 : 0o644,
+    });
   }
 }

@@ -51,24 +51,21 @@ async function importGlobalSkills(agents: AgentId[]): Promise<GlobalImportSummar
       continue;
     }
 
-    const data = await importSkillFromDir(skill.skillFile);
+    const data = await importSkillFromDir(skill.skillFile, index, true);
     if (!data) {
       skipped.add(skill.name);
       continue;
     }
 
     const next = upsertSkill(index, {
-      name: data.name,
-      source: { type: "local" },
-      checksum: data.checksum,
-      updatedAt: data.updatedAt,
-      installs: [{ scope: "user", agent: skill.agent, path: skill.skillDir }],
+      ...data,
+      installs: [{ scope: "user", agent: skill.agent, path: skill.skillDir, mode: "external" }],
     });
     index.skills = next.skills;
     imported.add(data.name);
+    indexed.add(data.name);
+    await saveIndex(sortIndex(index));
   }
-
-  await saveIndex(sortIndex(index));
 
   return {
     imported: Array.from(imported).sort(),
@@ -79,6 +76,7 @@ async function importGlobalSkills(agents: AgentId[]): Promise<GlobalImportSummar
 export function registerImport(program: Command): void {
   program
     .command("import")
+    .description("Import local SKILL.md files into the store")
     .argument("[path]", "Path to skill directory")
     .option("--global", "Import skills from user agent folders")
     .option("--agents <agents>", "Comma-separated list of agents to scan")
@@ -103,18 +101,13 @@ export function registerImport(program: Command): void {
         const resolved = path.resolve(inputPath);
         const skillPath = path.join(resolved, "SKILL.md");
 
-        const data = await importSkillFromDir(skillPath);
+        const index = await loadIndex();
+        const data = await importSkillFromDir(skillPath, index);
         if (!data) {
           throw new Error("Skill frontmatter missing description.");
         }
 
-        const index = await loadIndex();
-        const updated = upsertSkill(index, {
-          name: data.name,
-          source: { type: "local" },
-          checksum: data.checksum,
-          updatedAt: data.updatedAt,
-        });
+        const updated = upsertSkill(index, data);
         await saveIndex(sortIndex(updated));
 
         if (isJsonEnabled(options)) {

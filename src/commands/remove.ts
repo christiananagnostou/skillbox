@@ -1,18 +1,13 @@
 import type { Command } from "commander";
-import fs from "node:fs/promises";
-import path from "node:path";
+import { resolveProjectPath } from "../lib/project-root.js";
 import { handleCommandError } from "../lib/command.js";
 import { loadIndex, saveIndex, sortIndex } from "../lib/index.js";
 import { isProjectInstall } from "../lib/installs.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
-import { skillDir } from "../lib/skill-store.js";
+import { inspectPath, removeDirectory } from "../lib/managed-files.js";
+import { backupLegacySkill, checkStore, skillDir, verifySkill } from "../lib/skill-store.js";
+import { removeInstalls } from "../lib/sync.js";
 import type { SkillInstall } from "../lib/types.js";
-
-async function removePaths(paths: string[]): Promise<void> {
-  for (const target of paths) {
-    await fs.rm(target, { recursive: true, force: true });
-  }
-}
 
 function groupInstallsByScope(installs: SkillInstall[]): Map<string, SkillInstall[]> {
   const groups = new Map<string, SkillInstall[]>();
@@ -50,6 +45,7 @@ function printRemovedInstalls(installs: SkillInstall[]): void {
 export function registerRemove(program: Command): void {
   program
     .command("remove")
+    .description("Delete a stored skill and its managed installs")
     .argument("<name>", "Skill name")
     .option("--project <path>", "Only remove installs for a project")
     .option("--json", "JSON output")
@@ -62,7 +58,12 @@ export function registerRemove(program: Command): void {
           throw new Error(`Skill not found: ${name}`);
         }
 
-        const projectRoot = options.project ? path.resolve(options.project) : null;
+        const projectRoot = options.project
+          ? await resolveProjectPath(
+              options.project,
+              skill.installs?.filter(isProjectInstall).map((i) => i.projectRoot)
+            )
+          : null;
         const installs = skill.installs ?? [];
 
         const matchesProject = (install: (typeof installs)[number]): boolean =>
@@ -74,9 +75,16 @@ export function registerRemove(program: Command): void {
           throw new Error(`No installs found for ${name} in ${projectRoot}.`);
         }
 
-        const removedPaths = toRemove.map((install) => install.path);
-        await removePaths(removedPaths);
-
+        const managed = toRemove.filter((install) => install.mode !== "external");
+        const preserved = toRemove.filter((install) => install.mode === "external");
+        await checkStore();
+        const checksum =
+          !projectRoot && (await inspectPath(skillDir(name)))
+            ? await verifySkill(skill)
+            : undefined;
+        const backup = checksum ? await backupLegacySkill(skill, checksum) : undefined;
+        const removedPaths = await removeInstalls(name, managed);
+        const removed = managed.filter((install) => removedPaths.includes(install.path));
         let removedCanonical = false;
         if (projectRoot) {
           const remaining = installs.filter((install) => !matchesProject(install));
@@ -87,8 +95,10 @@ export function registerRemove(program: Command): void {
           );
         } else {
           index.skills = index.skills.filter((entry) => entry.name !== name);
-          await fs.rm(skillDir(name), { recursive: true, force: true });
-          removedCanonical = true;
+          if (checksum) {
+            await removeDirectory(skillDir(name), checksum);
+            removedCanonical = true;
+          }
         }
 
         await saveIndex(sortIndex(index));
@@ -100,8 +110,10 @@ export function registerRemove(program: Command): void {
             data: {
               name,
               project: projectRoot,
-              removed: toRemove,
+              removed,
+              preserved,
               removedCanonical,
+              backup,
             },
           });
           return;
@@ -109,10 +121,12 @@ export function registerRemove(program: Command): void {
 
         printInfo(`Skill Removal: ${name}`);
 
-        if (toRemove.length > 0) {
+        if (backup) printInfo(`Saved legacy files to ${backup}`);
+        if (preserved.length) printInfo("Left external directories untouched.");
+        if (removed.length > 0) {
           printInfo("");
           printInfo("Removed from:");
-          printRemovedInstalls(toRemove);
+          printRemovedInstalls(removed);
         }
       } catch (error) {
         handleCommandError(options, "remove", error);

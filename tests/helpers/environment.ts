@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -33,7 +34,7 @@ export class TestEnvironment {
 
   async setup(): Promise<void> {
     // Create isolated test root
-    this.testRoot = await fs.mkdtemp(path.join(os.tmpdir(), "skillbox-test-"));
+    this.testRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "skillbox-test-")));
     this.configDir = path.join(this.testRoot, ".config", "skillbox");
     this.skillsDir = path.join(this.configDir, "skills");
     this.agentSkillsDir = path.join(this.testRoot, ".claude", "skills");
@@ -171,7 +172,7 @@ export class TestEnvironment {
   ): Promise<string> {
     const { description = `A test skill: ${name}`, subcommands } = options;
     const skillDir = path.join(this.skillsDir, name);
-    const checksum = `test-checksum-${name}`;
+    const checksum = createHash("sha256").update(skillContent).digest("hex");
     const updatedAt = new Date().toISOString();
 
     await fs.mkdir(skillDir, { recursive: true });
@@ -228,9 +229,13 @@ export class TestEnvironment {
   ): Promise<string> {
     const { description = `A test skill: ${name}`, subcommands } = options;
     const skillDir = path.join(this.skillsDir, name);
-    const checksum = `test-checksum-${name}`;
+    const checksum = createHash("sha256").update(skillContent).digest("hex");
     const updatedAt = new Date().toISOString();
     const projectAgentDir = path.join(this.projectDir, ".claude", "skills");
+    await fs.writeFile(
+      path.join(this.configDir, "projects.json"),
+      JSON.stringify({ version: 1, projects: [{ root: this.projectDir }] })
+    );
 
     await fs.mkdir(skillDir, { recursive: true });
     await fs.writeFile(path.join(skillDir, "SKILL.md"), skillContent);

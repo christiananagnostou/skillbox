@@ -123,12 +123,11 @@ Each project entry includes:
 - project root path
 - agent-specific project skill paths (overrides)
 - skills installed in that project
-- link-to-global setting (optional)
 
 ## Update Detection
 
 - URL sources: hash remote content and compare to local checksum.
-- Git sources: store commit hash and compare to remote HEAD.
+- Git sources compare the installed markdown checksum with the remote `SKILL.md` at the recorded ref and path.
 - Local-only sources: mark as manual (no update checks).
 
 Status always checks the network (no cache by default). A cache may be added later.
@@ -144,8 +143,8 @@ Core commands:
 
 - skillbox add <url> [--name <name>] [--global] [--agents ...]
 - skillbox convert <url> [--name <name>] [--output <dir>] [--agent]
-- skillbox list [--group=category|namespace|source|project] [--json]
-- skillbox status [--group=project|source] [--json]
+- skillbox list [--global] [--agents ...] [--json]
+- skillbox status [--json]
 - skillbox update [name] [--project <path>]
 - skillbox import [path] [--global]
 - skillbox meta set <name> --category foo --tag bar --namespace baz

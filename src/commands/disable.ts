@@ -1,12 +1,13 @@
 import type { Command } from "commander";
-import fs from "node:fs/promises";
 import { handleCommandError } from "../lib/command.js";
 import { loadIndex, saveIndex, sortIndex } from "../lib/index.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
+import { removeInstalls } from "../lib/sync.js";
 
 export function registerDisable(program: Command): void {
   program
     .command("disable")
+    .description("Uninstall from agents and keep the stored skill")
     .argument("<name>", "Skill name")
     .option("--json", "JSON output")
     .action(async (name, options) => {
@@ -23,16 +24,7 @@ export function registerDisable(program: Command): void {
         }
 
         const installs = skill.installs ?? [];
-        const removed: string[] = [];
-
-        for (const install of installs) {
-          try {
-            await fs.rm(install.path, { recursive: true, force: true });
-            removed.push(install.path);
-          } catch {
-            // non-ENOENT errors (e.g. permission denied); skip silently
-          }
-        }
+        const removed = await removeInstalls(name, installs);
 
         skill.disabled = true;
         await saveIndex(sortIndex(index));

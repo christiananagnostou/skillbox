@@ -4,6 +4,14 @@ import { VALID_SKILL_MARKDOWN, VALID_SKILL_WITH_SUBCOMMANDS } from "../helpers/f
 import { testEnv } from "../setup.js";
 
 describe("show command", () => {
+  it("identifies the source ref and supporting folders of a Git skill", async () => {
+    const added = await runCli(["add", "demo/bundle"]);
+    expect(added.exitCode).toBe(0);
+    const { stdout } = await runCli(["show", "named-skill"]);
+    expect(stdout).toContain("demo/bundle@main");
+    expect(stdout).toContain("references");
+  });
+
   beforeEach(async () => {
     await testEnv.installLocalSkill("show-skill", VALID_SKILL_MARKDOWN, {
       description: "A skill to show",
@@ -81,7 +89,7 @@ describe("show command", () => {
     expect(data?.data.subcommands).toContain("two");
   });
 
-  it("shows subcommands in human-readable mode", async () => {
+  it("shows additional Markdown as supporting files", async () => {
     await testEnv.installLocalSkill("multi-skill-hr", VALID_SKILL_WITH_SUBCOMMANDS, {
       description: "A skill with subcommands",
       subcommands: {
@@ -93,9 +101,9 @@ describe("show command", () => {
     const result = await runCli(["show", "multi-skill-hr"]);
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("Subcommands (2)");
-    expect(result.stdout).toContain("alpha");
-    expect(result.stdout).toContain("beta");
+    expect(result.stdout).toContain("Supporting files and folders (2)");
+    expect(result.stdout).toContain("alpha.md");
+    expect(result.stdout).toContain("beta.md");
   });
 
   it("shows install information", async () => {

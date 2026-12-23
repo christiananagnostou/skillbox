@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, it, expect, beforeEach } from "vitest";
 import { runCli, runCliJson, assertJsonResponse } from "../helpers/cli.js";
 import { VALID_SKILL_MARKDOWN, SKILL_MISSING_DESCRIPTION } from "../helpers/fixtures.js";
@@ -89,6 +90,18 @@ Content.`;
       expect(data?.data.imported).not.toContain("untracked-skill");
       expect(data?.data.skipped).toContain("untracked-skill");
     });
+  });
+
+  it("skips duplicates by frontmatter name even when their folder names differ", async () => {
+    await testEnv.createUntrackedSkill("first", VALID_SKILL_MARKDOWN);
+    await testEnv.createUntrackedSkill("second", VALID_SKILL_MARKDOWN);
+    const { result } = await runCliJson(["import", "--global"]);
+    expect(result.exitCode).toBe(0);
+    const index = await testEnv.readJson<{ skills: { name: string }[] }>(
+      path.join(testEnv.configDir, "index.json")
+    );
+    expect(index.skills.map((skill) => skill.name)).toEqual(["test-skill"]);
+    expect((await runCli(["import", "--global"])).exitCode).toBe(0);
   });
 
   describe("with --agents flag", () => {

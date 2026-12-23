@@ -27,8 +27,7 @@ describe("update command", () => {
 
   describe("with url-sourced skills", () => {
     beforeEach(async () => {
-      // Add skill from URL (this may fail due to network, but we handle it)
-      await runCli(["add", TEST_URLS.validSkill]);
+      expect((await runCli(["add", TEST_URLS.validSkill])).exitCode).toBe(0);
     });
 
     it("updates url-sourced skill when available", async () => {
@@ -38,13 +37,10 @@ describe("update command", () => {
         };
       }>(["update"]);
 
-      // If network is available and skill was added successfully
-      if (result.exitCode === 0 && data?.data.results.length) {
-        const urlResult = data?.data.results.find((r) => r.source === "url");
-        if (urlResult) {
-          expect(urlResult.status).toBe("updated");
-        }
-      }
+      expect(result.exitCode).toBe(0);
+      expect(data?.data.results).toEqual([
+        { name: "web-design-guidelines", source: "url", status: "updated" },
+      ]);
     });
   });
 
@@ -59,18 +55,14 @@ describe("update command", () => {
   describe("with --project flag", () => {
     it("updates project installs only", async () => {
       await runCli(["config", "set", "--default-scope", "project"]);
-      const { result: addResult, data: addData } = await runCliJson<{
-        ok: boolean;
-        data?: { name: string };
-        error?: { message: string };
-      }>(["add", TEST_URLS.validSkill, "--name", "project-update-skill"], {
-        cwd: testEnv.projectDir,
-      });
+      const { result: addResult } = await runCliJson(
+        ["add", TEST_URLS.validSkill, "--name", "project-update-skill"],
+        {
+          cwd: testEnv.projectDir,
+        }
+      );
 
-      if (addResult.exitCode !== 0 || addData?.ok === false) {
-        expect(addResult.stdout + addResult.stderr).toMatch(/error|failed|rate|network|fetch/i);
-        return;
-      }
+      expect(addResult.exitCode).toBe(0);
 
       const { result, data } = await runCliJson<{
         data: {
@@ -79,10 +71,10 @@ describe("update command", () => {
         };
       }>(["update", "project-update-skill", "--project", testEnv.projectDir]);
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stdout).toBe(0);
       expect(data?.data.project).toBe(testEnv.projectDir);
       const updated = data?.data.results.find((entry) => entry.name === "project-update-skill");
-      expect(updated?.status).not.toBe("skipped");
+      expect(updated?.status).toBe("updated");
     });
   });
 
@@ -115,17 +107,12 @@ describe("update command", () => {
       // Add a URL skill first
       const addResult = await runCli(["add", TEST_URLS.validSkill, "--name", "url-progress-skill"]);
 
-      if (addResult.exitCode !== 0) {
-        // Network issue, skip this test
-        expect(addResult.stdout + addResult.stderr).toMatch(/error|failed|rate|network|fetch/i);
-        return;
-      }
+      expect(addResult.exitCode).toBe(0);
 
       const result = await runCli(["update", "url-progress-skill"]);
 
-      if (result.exitCode === 0) {
-        expect(result.stdout).toMatch(/✓\s+url-progress-skill/);
-      }
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toMatch(/✓\s+url-progress-skill/);
     });
 
     it("shows X indicator for failed updates", async () => {
@@ -137,6 +124,7 @@ describe("update command", () => {
 
       const result = await runCli(["update", "broken-url-skill"]);
 
+      expect(result.exitCode).toBe(1);
       expect(result.stdout).toMatch(/✗\s+broken-url-skill/);
     });
 

@@ -24,7 +24,7 @@ export function parseRepoRef(input: string): RepoRef | null {
     };
   }
 
-  if (!input.includes("github.com") && input.includes("/")) {
+  if (/^[\w.-]+\/[\w.-]+$/.test(input)) {
     const [owner, repo] = input.split("/");
     if (!owner || !repo) {
       return null;
@@ -48,7 +48,7 @@ export function parseRepoRef(input: string): RepoRef | null {
 }
 
 export function buildRawUrl(ref: RepoRef, filePath: string): string {
-  return `https://raw.githubusercontent.com/${ref.owner}/${ref.repo}/${ref.ref}/${filePath}`;
+  return `https://raw.githubusercontent.com/${ref.owner}/${ref.repo}/${ref.ref}/${filePath.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 export async function fetchJson<T>(url: string): Promise<T> {

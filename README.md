@@ -1,119 +1,62 @@
 # Skillbox
 
-> Local-first, agent-agnostic skills manager for AI coding agents.
+**One local skill library for your coding agents.** You choose where skills come from, which agents get them, and when to update.
+
+Skillbox is a command-line tool that installs skills directly from GitHub or a `SKILL.md` URL. It records each source on your machine, works without a central skill registry, and has no background updater.
 
 [![CI](https://github.com/christiananagnostou/skillbox/actions/workflows/ci.yml/badge.svg)](https://github.com/christiananagnostou/skillbox/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/skillbox.svg)](https://www.npmjs.com/package/skillbox)
 
-## Install
+## Get started
+
+Install the CLI with Node.js 22.12 or later. Then list this repository’s skills without installing any of them.
 
 ```bash
 npm install -g skillbox
+skillbox add christiananagnostou/skillbox --list
 ```
 
-On first run, Skillbox auto-detects your installed agents and configures itself.
-
-**Quick start:** Install the skillbox skill to teach your agent how to manage skills:
+`--list` shows names only. Check the repository owner and [read the skill’s files](https://github.com/christiananagnostou/skillbox/tree/main/skills/skillbox). This example installs the Skillbox guide for Codex and shows the installed instructions.
 
 ```bash
-skillbox add christiananagnostou/skillbox
+skillbox add christiananagnostou/skillbox --skill skillbox --agents codex
+skillbox show skillbox
 ```
 
-## Golden Workflow
+Keep `--skill` to install just one skill. **Without it, Skillbox installs every skill it finds in that repository.** Use `--agents claude,codex` to share it with both agents. The default is a user-level install for the agents saved in your config on first run. Check those defaults with `skillbox config get`.
 
-These three commands cover most use cases:
+## What Skillbox does with your files
 
-```bash
-skillbox list              # see installed skills
-skillbox status            # check for updates
-skillbox update [name]     # update skills
-```
+- Skillbox stores one version per name in `~/.config/skillbox/skills/`. Agents use links or copies. An update affects every project linked to that version.
+- A GitHub install includes the skill’s supporting files and scripts. A direct `SKILL.md` URL brings in just the Markdown. Skillbox writes the files without running the skill’s scripts.
+- `skillbox status` contacts the recorded sources and checks **only `SKILL.md`**. A script can change while that check still reports the skill as current.
+- `skillbox update <name>` refreshes the skill, including supporting files from GitHub. Omitting the name refreshes every enabled remote skill.
 
-## Adding Skills
+**Review the instructions and scripts before installing or updating.** Your agent can follow those instructions and run commands with its permissions. Skillbox does not vet publishers, scan for malware, or sandbox your agent.
 
-| Command                                | Description                           |
-| -------------------------------------- | ------------------------------------- |
-| `skillbox add owner/repo`              | Install all skills from a GitHub repo |
-| `skillbox add owner/repo --list`       | List available skills in a repo       |
-| `skillbox add owner/repo --skill name` | Install a specific skill from a repo  |
-| `skillbox add <url>`                   | Install skill from a direct URL       |
-| `skillbox add <url> --name my-skill`   | Install with custom name              |
+## Everyday commands
 
-> **Note:** GitHub unauthenticated API limit is 60 requests/hour per IP.
+| Command                   | What it does                                                   |
+| ------------------------- | -------------------------------------------------------------- |
+| `skillbox list`           | List skills on this machine                                    |
+| `skillbox show <name>`    | Read the installed instructions, source, and recorded targets  |
+| `skillbox status`         | Check for upstream Markdown changes without installing updates |
+| `skillbox update <name>`  | Refresh one skill after reviewing its source                   |
+| `skillbox disable <name>` | Remove managed links and copies while keeping the stored skill |
+| `skillbox enable <name>`  | Restore those links and copies                                 |
+| `skillbox remove <name>`  | Remove the stored skill and its managed installs               |
 
-## All Commands
+The [CLI reference](docs/cli.md) covers importing local skills, configuring defaults, and installing from a specific GitHub commit. See [project scope](docs/scope.md) for per-project installs.
 
-### Skills
+Starting with v0.3.8, Skillbox checks for conflicting folders and local edits before replacing managed copies. See [storage and upgrades](docs/storage.md) for how it handles older installs.
 
-| Command                    | Description                          |
-| -------------------------- | ------------------------------------ |
-| `skillbox list`            | List installed skills                |
-| `skillbox status`          | Check for outdated skills            |
-| `skillbox update [name]`   | Update all or one skill              |
-| `skillbox remove <name>`   | Remove a skill                       |
-| `skillbox import <path>`   | Import existing skill directory      |
-| `skillbox import --global` | Import all skills from agent folders |
+## Supported agents
 
-### Config
+Skillbox supports Claude Code, Codex, Cursor, OpenCode, Amp, and Antigravity. See [agent directories](docs/paths.md) for the user and project paths.
 
-| Command                                       | Description                             |
-| --------------------------------------------- | --------------------------------------- |
-| `skillbox config get`                         | Show current config                     |
-| `skillbox config set --add-agent <name>`      | Add an agent                            |
-| `skillbox config set --default-scope <scope>` | Set default scope (`user` or `project`) |
-| `skillbox config set --install-mode <mode>`   | Set install mode (`symlink` or `copy`)  |
+## Scripts and agents
 
-### Projects
-
-| Command                           | Description                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------------ |
-| `skillbox project add <path>`     | Register a project and auto-import skills from `skills/` and agent directories |
-| `skillbox project list`           | List registered projects                                                       |
-| `skillbox project inspect <path>` | Show project details and skills                                                |
-| `skillbox project sync <path>`    | Re-sync skills to a project                                                    |
-
-## Supported Agents
-
-| Agent       | User Path                       | Project Path        |
-| ----------- | ------------------------------- | ------------------- |
-| Claude      | `~/.claude/skills/`             | `.claude/skills/`   |
-| Cursor      | `~/.cursor/skills/`             | `.cursor/skills/`   |
-| Codex       | `~/.codex/skills/`              | `.codex/skills/`    |
-| OpenCode    | `~/.config/opencode/skills/`    | `.opencode/skills/` |
-| Amp         | `~/.config/agents/skills/`      | `.agents/skills/`   |
-| Antigravity | `~/.gemini/antigravity/skills/` | `.agent/skills/`    |
-
-## JSON Mode
-
-All commands support `--json` for machine-readable output:
-
-```bash
-skillbox list --json
-skillbox status --json
-skillbox update my-skill --json
-```
-
-## For AI Agents
-
-Install the skillbox skill to teach your agent how to use skillbox:
-
-```bash
-skillbox add christiananagnostou/skillbox
-```
-
-Or add this to your `CLAUDE.md` / `AGENTS.md`:
-
-```markdown
-Use `skillbox` to manage skills. Run `skillbox --help` for commands.
-```
-
-## File Locations
-
-| Path                             | Purpose               |
-| -------------------------------- | --------------------- |
-| `~/.config/skillbox/skills/`     | Canonical skill store |
-| `~/.config/skillbox/config.json` | Configuration         |
-| `~/.config/skillbox/index.json`  | Skill index           |
+Use `--json` for structured output. Start with `skillbox list --json` or `skillbox show skillbox --json`. Check `ok` before using `data`. Errors include `error.message` and return a nonzero exit code, including [partial failures](docs/cli.md#json-output).
 
 ## Development
 

@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-      - run: npm install
+      - run: npm ci --ignore-scripts
       - run: npm run lint:ci
 
   format:
@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-      - run: npm install
+      - run: npm ci --ignore-scripts
       - run: npm run format:check
 
   build:
@@ -39,7 +39,7 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-      - run: npm install
+      - run: npm ci --ignore-scripts
       - run: npm run build
 
   test:
@@ -52,8 +52,7 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-      - run: npm install
-      - run: npm run build
+      - run: npm ci --ignore-scripts
       - run: npm run test:ci
         env:
           FORCE_COLOR: 0
@@ -79,8 +78,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      - run: npm install
-      - run: npm run build
+      - run: npm ci --ignore-scripts
       - run: npm run test
         env:
           FORCE_COLOR: 0

@@ -2,10 +2,13 @@ import type { Command } from "commander";
 import { handleCommandError } from "../lib/command.js";
 import { loadConfig, saveConfig } from "../lib/config.js";
 import { collect } from "../lib/fs-utils.js";
+import { parseAgentList } from "../lib/options.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
 
 export function registerConfig(program: Command): void {
-  const config = program.command("config").description("View or edit skillbox config");
+  const config = program
+    .command("config")
+    .description("View or change the default agents and scope");
 
   config
     .command("get")
@@ -45,9 +48,8 @@ export function registerConfig(program: Command): void {
 
         const addedAgents = options.addAgent ?? [];
         const nextAgents = options.defaultAgent ?? current.defaultAgents;
-        const mergedAgents = Array.from(
-          new Set([...(nextAgents ?? []), ...addedAgents].filter((agent) => agent.length > 0))
-        );
+        const agents = [...nextAgents, ...addedAgents];
+        const mergedAgents = agents.length ? parseAgentList(agents.join(",")) : [];
 
         const next = {
           ...current,

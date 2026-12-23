@@ -1,9 +1,11 @@
+import path from "node:path";
 import type { Command } from "commander";
 import { handleCommandError } from "../lib/command.js";
 import { collect } from "../lib/fs-utils.js";
 import { loadIndex, saveIndex, sortIndex, upsertSkill } from "../lib/index.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
-import { readSkillMetadata, writeSkillMetadata } from "../lib/skill-store.js";
+import { saveJson, treeChecksum } from "../lib/managed-files.js";
+import { backupLegacySkill, readSkillMetadata, skillDir, verifySkill } from "../lib/skill-store.js";
 
 export function registerMeta(program: Command): void {
   const meta = program.command("meta").description("Manage skill metadata");
@@ -17,6 +19,11 @@ export function registerMeta(program: Command): void {
     .option("--json", "JSON output")
     .action(async (name, options) => {
       try {
+        const index = await loadIndex();
+        const skill = index.skills.find((entry) => entry.name === name);
+        if (!skill) throw new Error(`Skill not found: ${name}`);
+        const checksum = await verifySkill(skill);
+        const backup = await backupLegacySkill(skill, checksum);
         const metadata = await readSkillMetadata(name);
         const categories = options.category ?? metadata.categories ?? [];
         const tags = options.tag ?? metadata.tags ?? [];
@@ -29,11 +36,10 @@ export function registerMeta(program: Command): void {
           namespace,
         };
 
-        await writeSkillMetadata(name, nextMetadata);
-
-        const index = await loadIndex();
+        await saveJson(path.join(skillDir(name), "skill.json"), nextMetadata);
         const updated = upsertSkill(index, {
           name,
+          treeChecksum: await treeChecksum(skillDir(name)),
           source: metadata.source,
           checksum: metadata.checksum,
           updatedAt: metadata.updatedAt,
@@ -49,6 +55,7 @@ export function registerMeta(program: Command): void {
             command: "meta set",
             data: {
               name,
+              backup,
               categories: nextMetadata.categories ?? [],
               tags: nextMetadata.tags ?? [],
               namespace: nextMetadata.namespace ?? null,
@@ -57,6 +64,7 @@ export function registerMeta(program: Command): void {
           return;
         }
 
+        if (backup) printInfo(`Saved legacy files to ${backup}`);
         printInfo(`Updated metadata for ${name}`);
       } catch (error) {
         handleCommandError(options, "meta set", error);

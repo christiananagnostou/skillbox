@@ -4,15 +4,17 @@ import path from "node:path";
 import { handleCommandError } from "../lib/command.js";
 import { fetchText } from "../lib/fetcher.js";
 import { isJsonEnabled, printInfo, printJson } from "../lib/output.js";
+import { assertSkillName } from "../lib/paths.js";
 import { inferNameFromUrl } from "../lib/skill-parser.js";
 
 export function registerConvert(program: Command): void {
   program
     .command("convert")
+    .description("Create a skill draft from a URL")
     .argument("<url>", "Source URL to convert")
     .option("--name <name>", "Override skill name")
     .option("--output <dir>", "Output directory")
-    .option("--agent", "Delegate conversion to agent")
+    .option("--agent", "Print instructions for an agent to refine the draft")
     .option("--json", "JSON output")
     .action(async (url, options) => {
       try {
@@ -24,6 +26,7 @@ export function registerConvert(program: Command): void {
           throw new Error("Unable to infer skill name. Use --name to specify it.");
         }
 
+        assertSkillName(skillName);
         const outputDir = options.output
           ? path.resolve(options.output)
           : path.join(process.cwd(), "skillbox-convert", skillName);
@@ -56,13 +59,14 @@ description: ${description}
           updatedAt: new Date().toISOString(),
         };
 
-        await fs.mkdir(outputDir, { recursive: true });
-        await fs.writeFile(path.join(outputDir, "source.txt"), sourceText, "utf8");
-        await fs.writeFile(path.join(outputDir, "SKILL.md"), draftMarkdown, "utf8");
+        await fs.mkdir(path.dirname(outputDir), { recursive: true });
+        await fs.mkdir(outputDir);
+        await fs.writeFile(path.join(outputDir, "source.txt"), sourceText, { flag: "wx" });
+        await fs.writeFile(path.join(outputDir, "SKILL.md"), draftMarkdown, { flag: "wx" });
         await fs.writeFile(
           path.join(outputDir, "skill.json"),
           `${JSON.stringify(metadata, null, 2)}\n`,
-          "utf8"
+          { flag: "wx" }
         );
 
         if (isJsonEnabled(options)) {

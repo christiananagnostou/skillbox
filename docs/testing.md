@@ -2,7 +2,11 @@
 
 This document describes the manual testing process for validating skillbox functionality. Run this suite after significant changes to verify everything works correctly.
 
-> **Important:** When making changes to skillbox, update this testing document to cover any new commands, flags, or behaviors. This ensures we maintain 100% test coverage.
+## Automated checks
+
+Run `npm ci` and `npm test`. The test script rebuilds the CLI and runs it in temporary home directories. Subprocess tests preload `tests/helpers/mock-fetch.mjs` so Git and URL checks work offline. Use `npm run test:ci` to generate the JUnit report.
+
+The suite checks path conflicts, changed copies, disabled installs, external folders, legacy backups, Git status and root names, first-run output, and partial failures. For manual tests use a disposable account and project. Never run removal tests against personal skill folders.
 
 ## Prerequisites
 
@@ -25,6 +29,8 @@ All commands and flags that must be tested:
 | Command                  | Flags                                                                           |
 | ------------------------ | ------------------------------------------------------------------------------- |
 | `add <url>`              | `--name`, `--global`, `--agents`, `--skill`, `--list`, `--json`                 |
+| `disable <name>`         | `--json`                                                                        |
+| `enable <name>`          | `--json`                                                                        |
 | `remove <name>`          | `--project`, `--json`                                                           |
 | `update [name]`          | `--project`, `--json`                                                           |
 | `list`                   | `--json`, `--global`, `--agents`                                                |
@@ -77,7 +83,7 @@ skillbox add vercel-labs/agent-skills --list
 # Install a skill from repo
 skillbox add vercel-labs/agent-skills --skill web-design-guidelines --json
 
-# Verify it appears in list with [git] source and symlink exists
+# Verify the list shows the repository owner and name and symlink exists
 skillbox list
 ls -la ~/.claude/skills/web-design-guidelines
 ```
@@ -86,7 +92,7 @@ ls -la ~/.claude/skills/web-design-guidelines
 
 - `--list` shows available skills in repo
 - Skill installs successfully
-- Appears in list with `[git]` source type
+- The source column shows `vercel-labs/agent-skills`
 - Symlink points to `~/.config/skillbox/skills/<skillname>`
 
 ### 3. Adding Skills from URL
@@ -95,7 +101,7 @@ ls -la ~/.claude/skills/web-design-guidelines
 # Add skill from raw URL
 skillbox add 'https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/claude.ai/vercel-deploy-claimable/SKILL.md' --json
 
-# Verify it appears with [url] source and symlink exists
+# Verify the list shows a direct URL source and symlink exists
 skillbox list
 ls -la ~/.claude/skills/vercel-deploy-claimable
 ```
@@ -103,7 +109,7 @@ ls -la ~/.claude/skills/vercel-deploy-claimable
 **Expected:**
 
 - Skill installs from URL
-- Appears in list with `[url]` source type
+- The source column shows `vercel-labs/agent-skills (URL)`
 - Symlink points to `~/.config/skillbox/skills/<skillname>`
 
 ### 4. Add with --name Override
@@ -187,21 +193,23 @@ ls -la ~/.claude/skills/web-design-guidelines
 mkdir -p /tmp/test-project
 cd /tmp/test-project
 skillbox project add . --json
+skillbox config set --default-scope project --json
 skillbox add vercel-labs/agent-skills --skill react-best-practices --json
 
-# Update only for this project
+# Select this project’s skills and copies. Symlinks share the stored version across projects.
 skillbox update react-best-practices --project /tmp/test-project --json
 
 # Cleanup
 cd -
 skillbox remove react-best-practices
+skillbox config set --default-scope user --json
 rm -rf /tmp/test-project
 ```
 
 **Expected:**
 
-- Only project-scoped installs are updated
-- User-scoped installs unchanged
+- Only skills recorded for this project are selected
+- All symlinks see the new shared version. Other projects’ copies stay unchanged.
 
 ### 9. Remove Command
 
@@ -228,6 +236,7 @@ ls ~/.claude/skills/web-design-guidelines 2>/dev/null || echo "Symlink removed"
 mkdir -p /tmp/test-project
 cd /tmp/test-project
 skillbox project add . --json
+skillbox config set --default-scope project --json
 skillbox add vercel-labs/agent-skills --skill web-design-guidelines --json
 cd -
 
@@ -242,6 +251,7 @@ skillbox list | grep web-design-guidelines
 
 # Full cleanup
 skillbox remove web-design-guidelines
+skillbox config set --default-scope user --json
 rm -rf /tmp/test-project
 ```
 
@@ -310,7 +320,7 @@ rm -rf /tmp/skillbox-test
 **Expected:**
 
 - Import succeeds with skill name and path
-- Skill appears in list with `[local]` source
+- Skill appears in the list with `local` as its source
 
 ### 14. Import --global (User Skills Discovery)
 
@@ -470,6 +480,7 @@ skillbox project sync /tmp/test-project --json
 # Cleanup
 skillbox remove my-project-skill
 skillbox remove web-design-guidelines
+skillbox config set --default-scope user --json
 rm -rf /tmp/test-project
 ```
 
@@ -525,17 +536,17 @@ skillbox remove web-design-guidelines
 ### 21. Convert Command
 
 ```bash
-# Convert a URL to skill format (delegates to agent by default)
+# Save the source and create a draft for editing
 skillbox convert 'https://example.com/some-doc' --name converted-skill --output /tmp/converted --json
 
-# With --agent flag for agent-assisted conversion
+# Flag the draft for an agent to refine
 skillbox convert 'https://example.com/some-doc' --agent --json
 ```
 
 **Expected:**
 
 - Creates skill structure in output directory
-- `--agent` flag triggers agent-assisted conversion
+- With `--agent --json`, the result includes `agent: true`. The CLI leaves the draft for an agent to refine.
 
 ### 22. Config Respect (defaultAgents)
 
@@ -557,21 +568,23 @@ skillbox list
 - If `defaultAgents: ["claude"]`, only claude paths are scanned
 - No duplicate skills in output
 
-### 23. Subcommands Display
+### 23. Supporting files and targets
 
-Skills with multiple .md files should show subcommands.
+Use a test skill with a second Markdown file such as `README.md`. Substitute its installed name for `demo`.
 
 ```bash
-# Verify subcommands appear for skills that have them
 skillbox list
-
-# Example: clean-code should show → debug, duplicates, slop, unused
+skillbox show demo
+skillbox list --json
+skillbox disable demo
+skillbox list
+skillbox show demo
+skillbox enable demo
 ```
 
-**Expected:**
-
-- Skills with multiple .md files show `→ subcommand1, subcommand2, ...`
-- Only SKILL.md excluded from subcommand list
+- The list shows one row per skill in each scope, with targets and source.
+- `show` lists `README.md` as a supporting file. JSON retains the `subcommands` field.
+- While disabled, the list shows `[disabled]` and `show` identifies saved targets.
 
 ## Full Cleanup
 

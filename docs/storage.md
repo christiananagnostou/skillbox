@@ -1,39 +1,25 @@
-# Storage Strategy (Symlink Mode)
+# Skill storage and ownership
 
-This document describes how Skillbox stores skills and how agent folders are linked.
+Skillbox keeps one canonical directory at `~/.config/skillbox/skills/<name>/`. The skill index at `~/.config/skillbox/index.json` tracks each installed path and its mode.
 
-## Canonical Store
+| Mode       | Behavior                                                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `symlink`  | Default on macOS and Linux. Skillbox verifies the link points at the expected canonical skill before unlinking it.                                                           |
+| `copy`     | Default on Windows. Skillbox records a checksum of the installed directory, including supporting files. Local changes block removal and replacement.                         |
+| `external` | An original folder discovered by `import --global` or `project add`. Sync skips it, disable refuses to remove it, and remove forgets the record while preserving the folder. |
 
-Skillbox treats `~/.config/skillbox/skills/<name>/` as the single source of truth. All writes go here first.
+Use `skillbox config set --install-mode copy` or `skillbox config set --install-mode symlink` for new installations. Existing managed installs retain their mode.
 
-## Agent Folders
+## Conflicts
 
-Agent-specific skill folders are linked to the canonical store:
+Skillbox checks the target against the agent and scope recorded for it. Existing files, foreign links, unexpected directories, and symlinked parent directories block installation. A conflicting target fails the command. Back up the files and move the conflicting directory aside or use a different skill name.
 
-- On macOS/Linux, Skillbox creates a symlink from the agent folder to the canonical skill folder.
-- On Windows, Skillbox falls back to a full copy automatically.
+A new install records a checksum of the entire canonical directory. If you edit those files directly, restore the original files before updating or removing the skill. To keep a personal version, copy the directory elsewhere first.
 
-If symlink creation fails on Unix, Skillbox logs a warning and skips the install unless `skillbox config set --install-mode copy` is used.
+## Upgrading from 0.3.7
 
-## installMode
+Older indexes can include paths that were skipped during installation. A real agent directory without a recorded copy checksum is unverifiable. Move it aside before asking Skillbox to recreate or remove that install. Existing links to the correct canonical directory at a valid agent path are recognized. Older compatibility links in Claude’s folder for OpenCode, Cursor, and Amp can be removed when verified. Skillbox no longer recreates those extra links.
 
-`installMode` controls how skills are synced into agent folders (set with `skillbox config set --install-mode <mode>`):
+Older skills have a checksum for `SKILL.md` alone. Skillbox checks it against the installed markdown and metadata. If the directory contains additional files, the first update, metadata edit, or full removal saves a verified copy under `~/.config/skillbox/backups/`. The result includes the backup path. Review these backups before deleting them manually.
 
-- `symlink` (default on Unix/macOS): create symlinks to the canonical store.
-- `copy` (default on Windows): copy files into agent folders.
-
-Set via:
-
-```bash
-skillbox config set --install-mode symlink
-skillbox config set --install-mode copy
-```
-
-## Status and Updates
-
-Updates always write into the canonical store first. Agent folders reflect those updates via symlinks or fresh copies, depending on `installMode`.
-
-## Notes
-
-- System scope paths are not supported.
-- Existing skills in agent folders are discovered via `skillbox list` and can be imported with `skillbox import --global`.
+An older Git skill installed as `root` keeps its source and install paths. To keep using it, run `skillbox update root`. To switch to the declared name, inspect `skillbox show root --json` and `skillbox add owner/repo --list`. Install the new name using `skillbox add owner/repo --skill declared-name --name declared-name` with the same agents and scopes. Check the new install before running `skillbox remove root`. Reapply any tags or categories with `skillbox meta set`.

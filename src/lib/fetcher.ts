@@ -32,7 +32,7 @@ function isGitHubUrl(url: string): boolean {
   }
 }
 
-export async function fetchText(url: string): Promise<string> {
+export async function fetchResponse(url: string): Promise<Response> {
   const headers: Record<string, string> = {};
 
   if (isGitHubUrl(url)) {
@@ -46,5 +46,9 @@ export async function fetchText(url: string): Promise<string> {
   if (!response.ok) {
     throw new Error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
   }
-  return response.text();
+  return response;
+}
+
+export async function fetchText(url: string): Promise<string> {
+  return (await fetchResponse(url)).text();
 }
