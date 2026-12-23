@@ -1,8 +1,8 @@
-# Skillbox
+# Skillbox — a local CLI for managing agent skills
 
-**One local skill library for your coding agents.** You choose where skills come from, which agents get them, and when to update.
+Skillbox installs and updates `SKILL.md` skills for Claude Code, Codex, Cursor, OpenCode, Amp, and Antigravity. Keep one local library and choose which agents and projects use each skill.
 
-Skillbox is a command-line tool that installs skills directly from GitHub or a `SKILL.md` URL. It records each source on your machine, works without a central skill registry, and has no background updater.
+Install directly from GitHub or a Markdown URL, review changes before updating, and disable a skill across agents with one command. Skillbox records each source on your machine. There’s no central skill registry or background updater.
 
 [![CI](https://github.com/christiananagnostou/skillbox/actions/workflows/ci.yml/badge.svg)](https://github.com/christiananagnostou/skillbox/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/skillbox.svg)](https://www.npmjs.com/package/skillbox)
@@ -39,7 +39,7 @@ skillbox update skillbox --dry-run
 skillbox update skillbox
 ```
 
-The preview lists the source, affected agent paths, and files that would be added, changed, or removed. It leaves your files and index untouched. Read the changes at the source before running the last command. An update checks the source again, so a moving branch can change between commands. Use a [commit URL](docs/cli.md#reviewing-sources) to stay on a specific revision.
+The preview lists the source, affected agent paths, and files that would be added, changed, or removed. It leaves your files and index untouched. Read the changes at the source before running the last command. An update checks the source again, so a moving branch can change between commands. Use a [commit URL](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md#reviewing-sources) to stay on a specific revision.
 
 **Review the instructions and scripts before installing or updating.** Your agent can follow those instructions and run commands with its permissions. Skillbox does not vet publishers, scan for malware, or sandbox your agent.
 
@@ -55,17 +55,17 @@ The preview lists the source, affected agent paths, and files that would be adde
 | `skillbox enable <name>`  | Restore those links and copies                                 |
 | `skillbox remove <name>`  | Remove the stored skill and its managed installs               |
 
-The [CLI reference](docs/cli.md) covers importing local skills, configuring defaults, and installing from a specific GitHub commit. See [project scope](docs/scope.md) for per-project installs.
+The [CLI reference](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md) covers importing local skills, configuring defaults, and installing from a specific GitHub commit. See [project scope](https://github.com/christiananagnostou/skillbox/blob/main/docs/scope.md) for per-project installs.
 
-**Upgrading from 0.3.x?** Use `skillbox update --all` for bulk updates. Bare `update` stops without changing anything. See [CLI changes](docs/cli.md#upgrading-from-03x) and [how Skillbox protects existing files](docs/storage.md).
+**Upgrading from 0.3.x?** Use `skillbox update --all` for bulk updates. Bare `update` stops without changing anything. See [CLI changes](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md#upgrading-from-03x) and [how Skillbox protects existing files](https://github.com/christiananagnostou/skillbox/blob/main/docs/storage.md).
 
 ## Supported agents
 
-Skillbox supports Claude Code, Codex, Cursor, OpenCode, Amp, and Antigravity. See [agent directories](docs/paths.md) for the user and project paths.
+Skillbox supports Claude Code, Codex, Cursor, OpenCode, Amp, and Antigravity. See [agent directories](https://github.com/christiananagnostou/skillbox/blob/main/docs/paths.md) for the user and project paths.
 
 ## Scripts and agents
 
-Use `--json` for structured output. Start with `skillbox list --json` or `skillbox show skillbox --json`. Check `ok` before using `data`. Errors include `error.message` and return a nonzero exit code, including [partial failures](docs/cli.md#json-output).
+Use `--json` for structured output. Start with `skillbox list --json` or `skillbox show skillbox --json`. Check `ok` before using `data`. Errors include `error.message` and return a nonzero exit code, including [partial failures](https://github.com/christiananagnostou/skillbox/blob/main/docs/cli.md#json-output).
 
 ## Development
 
