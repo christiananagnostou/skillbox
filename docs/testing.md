@@ -14,7 +14,7 @@ npm run test:package
 
 The test script builds the CLI and writes a JUnit report. Use `npm test` for a shorter report. The integration suite runs in temporary homes with GitHub and direct URL responses supplied by [mock-fetch.mjs](../tests/helpers/mock-fetch.mjs).
 
-The package check installs the npm tarball in a temporary directory and runs commands against fixtures in an isolated home. CI runs this lifecycle on Linux, macOS, and Windows. The full integration suite runs on Linux with Node 22, 24, and the current LTS release.
+The package check installs the npm tarball in a temporary directory and runs commands against fixtures in an isolated home. CI runs this lifecycle on Linux, Intel macOS, and Windows. On Apple Silicon, run `npm run test:package` after building to check the ARM64 package lifecycle locally. The full integration suite runs on Linux with Node 22, 24, and the current LTS release.
 
 ## README example
 
